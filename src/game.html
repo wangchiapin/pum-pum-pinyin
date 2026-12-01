@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-hg-nocopy>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="color-scheme" content="light">
+<title>咚咚拼音 · ¡Pum Pum Pinyin!</title>
+<meta name="description" content="看拼音、跟節奏敲鼓，練習分辨 b p d t g k · Mira el pinyin y toca el tambor al ritmo: b p d t g k">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="每天一分鐘 · Cada día unos minutos">
+<meta property="og:title" content="咚咚拼音 · ¡Pum Pum Pinyin!">
+<meta property="og:description" content="看拼音、跟節奏敲鼓，練習分辨 b p d t g k · Mira el pinyin y toca el tambor al ritmo">
+<meta property="og:url" content="https://wangchiapin.github.io/pum-pum-pinyin/">
+<meta property="og:image" content="https://wangchiapin.github.io/pum-pum-pinyin/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<style>
+html{color-scheme:light}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#100e2c;color:#fff;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;
+  height:100vh;height:100dvh;display:flex;justify-content:center;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{width:100%;max-width:900px;height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#1d1b4a}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:0;background:none}
+.hidden{display:none!important}
+#top{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#121030;min-height:52px}
+#lvName{font-size:15px;font-weight:700;white-space:nowrap}
+#scoreBox{margin-left:auto;color:#ffd34d;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.icon{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#fff;color:#222;font-size:17px;font-weight:700}
+#gaugeRow{flex:0 0 auto;padding:6px 12px;background:#121030}
+#gauge{height:14px;border-radius:7px;background:#3d3a75;position:relative;overflow:hidden}
+#gaugeFill{height:100%;width:0;background:#ffb02e}
+#gaugeFill.pass{background:#ff5a3c}
+#gaugeMark{position:absolute;left:70%;top:0;bottom:0;width:3px;background:#fff}
+#stageWrap{flex:1 1 auto;min-height:150px;position:relative}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+#drums{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;justify-items:center;align-content:center;padding:10px 10px calc(14px + env(safe-area-inset-bottom,0px));background:#121030;height:38%;max-height:330px}
+.drum{--s:min(42vw,25vh,190px);width:var(--s);height:var(--s);border-radius:50%;border:5px solid #ffd34d;display:flex;align-items:center;justify-content:center;touch-action:none}
+.drum span{width:72%;height:72%;border-radius:50%;background:#f8ead0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--s) * .38);font-weight:700;line-height:1;pointer-events:none}
+.drum.red{background:#e0352b}.drum.red span{color:#a51f18}
+.drum.blue{background:#2478c4}.drum.blue span{color:#12558c}
+.drum.hit{transform:scale(.92);filter:brightness(1.3)}
+#drums.four .drum{--s:min(32vw,15.5vh,130px);border-width:4px}
+@media (min-width:700px){#drums.four{grid-template-columns:repeat(4,1fr)}#drums.four .drum{--s:min(18vw,22vh,160px)}}
+.screen{position:absolute;left:0;right:0;top:52px;bottom:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:10px 16px;overflow-y:auto;background:rgba(18,16,48,.86)}
+h1{font-size:34px;color:#ffd34d;letter-spacing:2px;text-align:center;line-height:1.2}
+.sub{font-size:17px;color:#fff;text-align:center}
+.note{font-size:13px;color:#cfccf2;text-align:center;line-height:1.5;max-width:420px}
+.group{width:100%;max-width:420px;display:grid;gap:8px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}
+.label{font-size:12px;color:#cfccf2;width:100%;max-width:420px;margin-bottom:-5px}
+.opt{border:2px solid #6c68b4;border-radius:12px;padding:7px 4px;font-size:14px;line-height:1.25;background:#27245e}
+.opt b{display:block;font-size:19px}
+.opt[aria-pressed="true"]{border-color:#ffd34d;background:#a82b24}
+.main{background:#ffd34d;color:#3a1a00;border-radius:28px;padding:12px 24px;font-size:19px;font-weight:700;min-width:240px}
+.ghost{border:2px solid #fff;border-radius:28px;padding:9px 24px;font-size:16px;min-width:240px}
+.copy{font-size:10px;color:#9895c4;text-align:center}
+#count{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:80px;font-weight:800;color:#ffd34d;pointer-events:none;text-shadow:0 3px 0 #000}
+table{border-collapse:collapse;font-size:15px;text-align:center}
+td,th{padding:3px 14px;border-bottom:1px solid #4d4a90}
+th{color:#cfccf2;font-weight:400;font-size:12px}
+#resTitle.fail{color:#cfccf2}
+#resTitle small{display:block;font-size:17px;letter-spacing:0}
+#resScore{font-size:42px;font-weight:800;line-height:1.1}
+#shareMsg{min-height:1.2em}
+@media (max-height:720px){.screen{gap:6px;justify-content:safe flex-start}h1{font-size:27px}.sub{font-size:14px}.opt{padding:4px;font-size:13px}.opt b{font-size:16px}.main{padding:9px 20px;font-size:17px}.ghost{padding:6px 20px}#resScore{font-size:32px}td,th{padding:1px 12px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <button class="icon hidden" id="pauseBtn" aria-label="pause">II</button>
+    <span id="muteAnchor"></span>
+    <span id="lvName"></span>
+    <span id="scoreBox"></span>
+  </div>
+  <div id="gaugeRow"><div id="gauge"><div id="gaugeFill"></div><div id="gaugeMark"></div></div></div>
+  <div id="stageWrap"><canvas id="stage"></canvas></div>
+  <div id="drums"></div>
+  <div id="count" class="hidden"></div>
+
+  <section class="screen" id="startScreen">
+    <h1 data-t="title"></h1>
+    <div class="sub" data-t="subtitle"></div>
+    <div class="note" data-t="how"></div>
+    <div class="group g2" id="levelOpts"></div>
+    <div class="label" data-t="speed"></div>
+    <div class="group g3" id="speedOpts"></div>
+    <div class="label" data-t="language"></div>
+    <div class="group g3" id="langOpts"></div>
+    <div class="group g2" id="scriptOpts"></div>
+    <button class="main" id="startBtn" data-t="start"></button>
+    <div class="copy">© 2026 @cadadiaunosminutos_ben_chino ｜ 保留所有權利 / Todos los derechos reservados</div>
+  </section>
+
+  <section class="screen hidden" id="pauseScreen">
+    <h1 data-t="paused"></h1>
+    <button class="main" id="resumeBtn" data-t="resume"></button>
+    <button class="ghost" id="restartBtn" data-t="restart"></button>
+    <button class="ghost" id="pauseMenuBtn" data-t="menu"></button>
+  </section>
+
+  <section class="screen hidden" id="resultScreen">
+    <h1 id="resTitle"></h1>
+    <div id="resScore"></div>
+    <table id="resTable"></table>
+    <table id="letterTable"></table>
+    <button class="main" id="againBtn" data-t="again"></button>
+    <button class="ghost" id="shareBtn" data-t="share"></button>
+    <button class="ghost" id="menuBtn" data-t="menu"></button>
+    <div class="note" id="shareMsg"></div>
+  </section>
+</div>
+<script>
+/*@@SETTINGS@@*/
+/*@@SHARE@@*/
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const RED = ['b','d','g'];                       // 不送氣：紅鼓
+const PAIRS = [['b','p'],['d','t'],['g','k']];
+const LEVELS = [{id:'bp', pairs:[0]}, {id:'dt', pairs:[1]}, {id:'gk', pairs:[2]}, {id:'mix', pairs:null}];
+const SPEEDS = { slow:{bpm:70, travel:2.8, eighth:0}, normal:{bpm:92, travel:2.3, eighth:.2}, fast:{bpm:116, travel:1.8, eighth:.35} };
+const LENGTH = 60, PERFECT = .08, GOOD = .17, PASS = .7;
+const GAME_URL = 'https://wangchiapin.github.io/pum-pum-pinyin/?ref=share';
+const PREF = 'pumpum.prefs';
+
+/* 每句 [繁, 簡, 西, 英] */
+const T = {
+  title:['咚咚拼音','咚咚拼音','¡Pum Pum Pinyin!','Pum Pum Pinyin!'],
+  subtitle:['看拼音，跟著節奏敲鼓','看拼音，跟着节奏敲鼓','Mira el pinyin y toca el tambor al ritmo','Read the pinyin and drum to the beat'],
+  how:['拼音跑到圓圈時敲同一面鼓。紅鼓不送氣，藍鼓送氣。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。红鼓不送气，蓝鼓送气。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. Rojo: sin aire. Azul: con aire. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. Red: no puff of air. Blue: puff of air. On a computer use the keyboard.'],
+  mix:['混合','混合','Mezcla','Mix'],
+  level:['第 {n} 關','第 {n} 关','Nivel {n}','Level {n}'],
+  speed:['速度','速度','Velocidad','Speed'],
+  slow:['慢','慢','Lento','Slow'], normal:['普通','普通','Normal','Normal'], fast:['快','快','Rápido','Fast'],
+  language:['語言','语言','Idioma','Language'],
+  start:['開始','开始','Empezar','Start'],
+  paused:['暫停','暂停','Pausa','Paused'], resume:['繼續','继续','Continuar','Resume'], restart:['重新開始','重新开始','Reiniciar','Restart'],
+  menu:['主選單','主选单','Menú principal','Main menu'], again:['再玩一次','再玩一次','Jugar otra vez','Play again'],
+  share:['分享成績','分享成绩','Compartir resultado','Share score'],
+  perfect:['太棒了','太棒了','¡Genial!','Great!'], good:['不錯','不错','Bien','Good'], miss:['失誤','失误','Fallo','Miss'],
+  combo:['連擊','连击','combo','combo'], maxCombo:['最高連擊','最高连击','Mejor combo','Best combo'],
+  clear:['過關！','过关！','¡Superado!','Cleared!'], notClear:['再加油！','再加油！','¡Casi! Inténtalo otra vez','Almost! Try again'],
+  letter:['字母','字母','Letra','Letter'], rate:['打中率','命中率','Aciertos','Accuracy'],
+  copied:['已複製，貼給朋友吧','已复制，贴给朋友吧','Copiado. Pégalo a un amigo','Copied. Paste it to a friend'],
+  copyFail:['無法分享','无法分享','No se pudo compartir','Could not share'],
+  shareText:['我在「咚咚拼音」{lv} 拿到 {s} 分！','我在“咚咚拼音”{lv} 拿到 {s} 分！','¡Hice {s} puntos en Pum Pum Pinyin ({lv})!','I scored {s} points in Pum Pum Pinyin ({lv})!']
+};
+const zhOf = k => T[k][Settings.script === 'simp' ? 1 : 0];
+const other = k => Settings.lang === 'zh' ? '' : T[k][Settings.lang === 'en' ? 3 : 2];
+function both(k, sep) { const z = zhOf(k), o = other(k); return o && o !== z ? z + (sep || ' · ') + o : z; }
+const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
+
+let prefs = { level:'bp', speed:'normal' };
+try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (LEVELS.some(l => l.id === p.level)) prefs.level = p.level; if (SPEEDS[p.speed]) prefs.speed = p.speed; } catch (e) {}
+const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
+
+/* ───── 聲音（全部用程式產生） ───── */
+let ac = null, noiseBuf = null;
+function audio() {
+  try {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * .2, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+  } catch (e) {}
+  return ac;
+}
+function tone(freq, end, dur, vol, type, when) {
+  if (!ac) return;
+  try {
+    const t = ac.currentTime + (when || 0), o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); if (end !== freq) o.frequency.exponentialRampToValueAtTime(end, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+    music.push(o);
+  } catch (e) {}
+}
+function noise(dur, vol, hp, when) {
+  if (!ac) return;
+  try {
+    const t = ac.currentTime + (when || 0), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t); s.stop(t + dur);
+    music.push(s);
+  } catch (e) {}
+}
+let music = [];
+const stopMusic = () => { music.forEach(n => { try { n.stop(); } catch (e) {} }); music = []; };
+const drumSound = red => { if (red) { tone(170, 60, .22, .7, 'sine'); noise(.05, .2, 400); } else { tone(520, 300, .1, .35, 'triangle'); noise(.07, .35, 2500); } };
+const MELODY = [0,2,4,7,9,7,4,2, 4,7,9,12,9,7,4,7, 0,4,2,7,4,9,7,4, 2,4,7,4,2,0,-3,0];
+function playBeat(i, delay, beat) {
+  if (music.length > 80) music = music.slice(-60);
+  tone(95, 55, .18, i % 4 === 0 ? .32 : .16, 'sine', delay);
+  noise(.03, .09, 5000, delay + beat / 2);
+  if (i % 4 === 3) { tone(900, 700, .05, .1, 'square', delay + beat * .75); }
+  const f = n => 523.25 * Math.pow(2, n / 12);
+  tone(f(MELODY[(i * 2) % 32]), f(MELODY[(i * 2) % 32]), beat * .42, .07, 'triangle', delay);
+  tone(f(MELODY[(i * 2 + 1) % 32]), f(MELODY[(i * 2 + 1) % 32]), beat * .42, .05, 'triangle', delay + beat / 2);
+}
+
+/* ───── 出題 ───── */
+const rnd = n => Math.floor(Math.random() * n);
+function pickPairs(level) {
+  if (level.pairs) return level.pairs.slice();
+  const all = [0,1,2]; all.splice(rnd(3), 1); return all;
+}
+/* 前 1/3：bbbb pppp；中段：bbpp bpbp；後段：隨機（普通、快會出現半拍） */
+function buildChart(letters, speed) {
+  const sp = SPEEDS[speed], beat = 60 / sp.bpm, notes = [], pick = () => letters[rnd(letters.length)];
+  const two = () => { const a = pick(); let b = pick(); while (b === a) b = pick(); return [a, b]; };
+  let t = 0, bar = 0;
+  while (t + beat * 4 <= LENGTH) {
+    const part = t / LENGTH; let seq;
+    if (part < 1/3) { const x = bar < letters.length ? letters[bar] : pick(); seq = [x, x, x, x]; }
+    else if (part < 2/3) { const [a, b] = two(); seq = rnd(2) ? [a, a, b, b] : [a, b, a, b]; }
+    else { seq = [pick(), pick(), pick(), pick()]; if (!seq.some(c => c !== seq[0])) seq[1 + rnd(3)] = two().find(c => c !== seq[0]); }
+    seq.forEach((c, i) => {
+      notes.push({ c, t: t + i * beat, done: null });
+      if (part >= 2/3 && i < 3 && Math.random() < sp.eighth) notes.push({ c: pick(), t: t + (i + .5) * beat, done: null });
+    });
+    t += beat * (part < 2/3 ? 5 : 4); bar++;       // 前段每組後空一拍
+  }
+  return notes;
+}
+
+/* ───── 遊戲狀態 ───── */
+let G = null, state = 'menu', raf = 0;
+const clock = () => performance.now() / 1000;
+const now = () => state === 'paused' ? G.pausedAt - G.t0 : clock() - G.t0;
+const show = id => ['startScreen','pauseScreen','resultScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+const levelIndex = id => LEVELS.findIndex(l => l.id === id);
+function levelLabel(id) {
+  const l = LEVELS[levelIndex(id)];
+  return l.pairs ? PAIRS[l.pairs[0]].join(' / ') : both('mix', ' ');
+}
+function buildDrums(pairs) {
+  const box = $('drums'); box.innerHTML = '';
+  box.classList.toggle('four', pairs.length > 1);
+  const letters = pairs.map(i => PAIRS[i][0]).concat(pairs.map(i => PAIRS[i][1]));
+  // 窄螢幕 2x2：左紅右藍；寬螢幕一排：紅紅藍藍
+  const wide = window.matchMedia('(min-width:700px)').matches;
+  const order = pairs.length > 1 && !wide ? [0,2,1,3] : letters.map((_, i) => i);
+  order.forEach(i => {
+    const c = letters[i], b = document.createElement('button');
+    b.className = 'drum ' + (RED.includes(c) ? 'red' : 'blue'); b.dataset.c = c; b.setAttribute('aria-label', c);
+    b.innerHTML = '<span>' + c + '</span>';
+    b.addEventListener('pointerdown', e => { e.preventDefault(); press(c); });
+    b.addEventListener('click', e => { if (e.detail === 0) press(c); });
+    box.appendChild(b);
+  });
+}
+function start() {
+  audio(); stopMusic();
+  const level = LEVELS[levelIndex(prefs.level)], pairs = pickPairs(level);
+  const letters = pairs.flatMap(i => PAIRS[i]), sp = SPEEDS[prefs.speed];
+  const notes = buildChart(letters, prefs.speed);
+  G = { level: level.id, speed: prefs.speed, pairs, letters, notes, beat: 60 / sp.bpm, travel: sp.travel, nextBeat: 0,
+        end: notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
+        score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [0, 0],
+        per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
+  state = 'play'; show(null); buildDrums(pairs);
+  $('pauseBtn').classList.remove('hidden');
+  hud();
+  try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.speed); } catch (e) {}
+}
+function gaugeValue() { return G ? Math.min(1, G.points / (G.notes.length * .85)) : 0; }
+function hud() {
+  const id = G && state !== 'menu' ? G.level : prefs.level;
+  $('lvName').textContent = fill(zhOf('level'), { n: levelIndex(id) + 1 }) + '　' + levelLabel(id);
+  $('scoreBox').textContent = G && state !== 'menu' ? G.score.toLocaleString('en-US') : '';
+  const v = state === 'menu' ? 0 : gaugeValue();
+  $('gaugeFill').style.width = (v * 100).toFixed(1) + '%'; $('gaugeFill').classList.toggle('pass', v >= PASS);
+}
+function judge(n, kind) {
+  n.done = kind; const p = G.per[n.c]; p.all++;
+  if (kind === 'miss') { G.miss++; G.combo = 0; G.points = Math.max(0, G.points - 1.5); }
+  else {
+    p.hit++; G[kind]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+    G.score += (kind === 'perfect' ? 300 : 100) + Math.min(G.combo, 50) * 2;
+    G.points += kind === 'perfect' ? 1 : .6;
+    G.fx.push({ type: 'fly', c: n.c, t: now() });
+    if (G.combo % 10 === 0) G.fx.push({ type: 'boom', t: now(), x: .2 + Math.random() * .6, y: .15 + Math.random() * .25 });
+  }
+  G.flash = { kind, t: now() };
+  hud();
+}
+function press(c) {
+  const el = document.querySelector('.drum[data-c="' + c + '"]');
+  if (!el) return;
+  el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 90);
+  if (state !== 'play') return;
+  audio(); drumSound(RED.includes(c));
+  const t = now(); G.arm[RED.includes(c) ? 0 : 1] = t;
+  const n = G.notes.find(x => !x.done && Math.abs(x.t - t) <= GOOD);
+  if (!n) return;
+  judge(n, n.c !== c ? 'miss' : Math.abs(n.t - t) <= PERFECT ? 'perfect' : 'good');
+}
+function update() {
+  const t = now();
+  const c = $('count');
+  c.classList.toggle('hidden', !(state === 'play' && t < -.0001));
+  if (t < 0) c.textContent = Math.min(3, Math.ceil(-t));
+  while (G.nextBeat * G.beat < t + .25 && G.nextBeat * G.beat < G.end - 1) {
+    const d = G.nextBeat * G.beat - t; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat);
+    G.nextBeat++;
+  }
+  G.notes.forEach(n => { if (!n.done && t - n.t > GOOD) judge(n, 'miss'); });
+  if (t >= G.end) finish();
+}
+function pause() {
+  if (state !== 'play') return;
+  G.pausedAt = clock(); state = 'paused'; stopMusic(); show('pauseScreen'); $('count').classList.add('hidden');
+}
+function resume() {
+  if (state !== 'paused') return;
+  audio(); G.t0 += clock() - G.pausedAt + 1.5; state = 'play'; show(null);   // 倒退 1.5 秒讓玩家準備
+  G.nextBeat = Math.max(0, Math.ceil(now() / G.beat));
+}
+function toMenu() {
+  state = 'menu'; stopMusic(); G = null; show('startScreen');
+  $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
+  buildDrums(pickPairs(LEVELS[levelIndex(prefs.level)])); hud();
+}
+function finish() {
+  state = 'result'; $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
+  G.passed = gaugeValue() >= PASS;
+  if (G.passed) [0,4,7,12].forEach((n, i) => tone(523 * Math.pow(2, n/12), 523 * Math.pow(2, n/12), .35, .18, 'triangle', i * .12));
+  renderResult(); show('resultScreen'); $('resultScreen').scrollTop = 0;
+  try { window.HGPlays && HGPlays.end({ score: G.score, secs: Math.round(G.end) }); } catch (e) {}
+}
+function renderResult() {
+  const k = G.passed ? 'clear' : 'notClear';
+  $('resTitle').innerHTML = zhOf(k) + (other(k) ? '<small>' + other(k) + '</small>' : ''); $('resTitle').classList.toggle('fail', !G.passed);
+  $('resScore').textContent = G.score.toLocaleString('en-US');
+  $('resTable').innerHTML = [['perfect', G.perfect], ['good', G.good], ['miss', G.miss], ['maxCombo', G.maxCombo]]
+    .map(([key, v]) => '<tr data-k="' + key + '"><td>' + both(key) + '</td><td>' + v + '</td></tr>').join('');
+  $('letterTable').innerHTML = '<tr><th>' + both('letter') + '</th>' + G.letters.map(c => '<th style="font-size:18px;color:#ffd34d">' + c + '</th>').join('') + '</tr>' +
+    '<tr><th>' + both('rate') + '</th>' + G.letters.map(c => { const p = G.per[c]; return '<td data-c="' + c + '">' + (p.all ? Math.round(p.hit / p.all * 100) + '%' : '–') + '</td>'; }).join('') + '</tr>';
+  $('shareBtn').classList.toggle('hidden', G.score <= 0);
+  $('shareMsg').textContent = '';
+}
+async function share() {
+  const idx = Settings.lang === 'es' ? 2 : Settings.lang === 'en' ? 3 : Settings.script === 'simp' ? 1 : 0;
+  const text = fill(T.shareText[idx], { s: G.score, lv: levelLabel(G.level) });
+  const r = await HGShare.send({ title: '咚咚拼音 · ¡Pum Pum Pinyin!', text, url: GAME_URL });
+  $('shareMsg').textContent = r === 'copied' ? both('copied') : r === 'failed' ? both('copyFail') : '';
+}
+
+/* ───── 選單 ───── */
+function opts(id, list, current, pick) {
+  const box = $(id); box.innerHTML = '';
+  list.forEach(([v, html]) => {
+    const b = document.createElement('button'); b.className = 'opt'; b.dataset.v = v; b.innerHTML = html;
+    b.setAttribute('aria-pressed', v === current ? 'true' : 'false');
+    b.addEventListener('click', () => { pick(v); renderMenu(); });
+    box.appendChild(b);
+  });
+}
+function setShared(k, v) { Settings[k] = v; writeSettings(Settings); if (G) renderResult(); }
+function renderMenu() {
+  document.documentElement.lang = Settings.script === 'simp' ? 'zh-Hans' : 'zh-Hant';
+  document.querySelectorAll('[data-t]').forEach(el => {
+    const k = el.dataset.t;
+    if (k === 'title') el.textContent = zhOf(k);
+    else if (k === 'subtitle') el.innerHTML = (other('title') ? other('title') + '<br>' : '') + both(k, '<br>');
+    else if (k === 'how') el.innerHTML = both(k, '<br>');
+    else el.textContent = both(k);
+  });
+  opts('levelOpts', LEVELS.map((l, i) => [l.id, '<b>' + levelLabel(l.id) + '</b>' + fill(zhOf('level'), { n: i + 1 })]), prefs.level,
+       v => { prefs.level = v; savePrefs(); buildDrums(pickPairs(LEVELS[levelIndex(v)])); hud(); });
+  opts('speedOpts', Object.keys(SPEEDS).map(s => [s, both(s, '<br>')]), prefs.speed, v => { prefs.speed = v; savePrefs(); });
+  opts('langOpts', [['es','中文＋Español'], ['en','中文＋English'], ['zh', Settings.script === 'simp' ? '纯中文' : '純中文']], Settings.lang,
+       v => { setShared('lang', v); hud(); });
+  opts('scriptOpts', [['trad','繁體'], ['simp','简体']], Settings.script, v => { setShared('script', v); hud(); });
+}
+
+/* ───── 畫面 ───── */
+const cv = $('stage'), cx = cv.getContext('2d');
+let W = 0, H = 0;
+function resize() {
+  const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+  if (r.width === W && r.height === H) return;
+  W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
+}
+const circle = (x, y, r, f) => { cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fillStyle = f; cx.fill(); };
+const oval = (x, y, a, b, f) => { cx.beginPath(); cx.ellipse(x, y, a, b, 0, 0, 7); cx.fillStyle = f; cx.fill(); };
+const box = (x, y, w, h, f) => { cx.fillStyle = f; cx.fillRect(x, y, w, h); };
+function poly(pts, f) { cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); cx.fillStyle = f; cx.fill(); }
+function line(x1, y1, x2, y2, c, w) { cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.strokeStyle = c; cx.lineWidth = w; cx.lineCap = 'round'; cx.stroke(); }
+function firework(x, y, r, color, alpha) {
+  cx.globalAlpha = alpha;
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; line(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, x + Math.cos(a) * r, y + Math.sin(a) * r, color, 3); circle(x + Math.cos(a) * r * 1.25, y + Math.sin(a) * r * 1.25, 2, color); }
+  cx.globalAlpha = 1;
+}
+function stall(x, y, w, roof) {
+  box(x, y, w, w * .75, '#3b3578'); box(x + w * .1, y + w * .2, w * .8, w * .3, '#ffcf6b');
+  poly([[x - w * .08, y], [x + w * .5, y - w * .42], [x + w * 1.08, y]], roof);
+  for (let i = 0; i < 5; i++) circle(x + w * (.1 + i * .2), y + 2, w * .1, i % 2 ? '#fff3d8' : roof);
+}
+function scene(sh, time) {
+  box(0, 0, W, sh, '#1d1b4a');
+  for (let i = 0; i < 34; i++) circle((i * 97.3) % W, (i * 53.7) % (sh * .65), i % 5 ? 1 : 1.8, '#8f8bd0');
+  const cols = ['#ffd34d','#ff7ab0','#6fe0ff'];
+  for (let i = 0; i < 3; i++) { const k = (time * .35 + i / 3) % 1; firework(W * [.17,.82,.55][i], sh * [.38,.32,.27][i], 8 + k * Math.min(48, sh * .18), cols[i], 1 - k); }
+  // 燈籠串
+  const ly = x => 6 + Math.sin(Math.PI * x / W) * Math.min(26, sh * .09);
+  cx.beginPath(); for (let x = 0; x <= W; x += 10) x ? cx.lineTo(x, ly(x)) : cx.moveTo(x, ly(x)); cx.strokeStyle = '#f5d9a0'; cx.lineWidth = 1.5; cx.stroke();
+  const n = Math.max(5, Math.round(W / 90)), r = Math.min(16, sh * .065);
+  for (let i = 0; i < n; i++) { const x = (i + .5) * W / n, y = ly(x) + r * 1.25 + Math.sin(time * 2 + i) * 2;
+    line(x, ly(x), x, y - r, '#f5d9a0', 1); oval(x, y, r, r * 1.12, '#e0352b'); oval(x, y, r * .45, r * 1.12, '#ff6a45'); box(x - r * .5, y - r * 1.28, r, r * .28, '#ffd34d'); box(x - r * .5, y + r, r, r * .28, '#ffd34d'); line(x, y + r * 1.28, x, y + r * 1.75, '#ffd34d', 2); }
+  const sw = Math.min(W * .24, sh * .36, 150);
+  stall(8, sh - sw * .75, sw, '#e0352b'); stall(W - sw - 8, sh - sw * .75, sw, '#2478c4');
+  // 打鼓的小老虎（原創角色）
+  const s = Math.min(sh / 230, W / 300, 1.35), t = G ? now() : -9, beat = G ? G.beat : .8;
+  const bob = Math.abs(Math.sin(Math.PI * (G ? Math.max(0, t) : time) / beat)) * 5;
+  cx.save(); cx.translate(W / 2, sh - 6); cx.scale(s, s);
+  const hy = -112 - bob;
+  poly([[-30,-24],[-22,-80 - bob],[22,-80 - bob],[30,-24]], '#2fa58a'); box(-27, -48, 54, 8, '#ffd34d');
+  circle(-26, hy - 24, 13, '#f2942e'); circle(26, hy - 24, 13, '#f2942e'); circle(-26, hy - 24, 6, '#fff0d6'); circle(26, hy - 24, 6, '#fff0d6');
+  circle(0, hy, 35, '#f2942e'); oval(0, hy + 14, 22, 15, '#fff0d6');
+  poly([[-6,hy-35],[6,hy-35],[0,hy-24]], '#4a2410'); line(-34, hy + 2, -24, hy + 5, '#4a2410', 4); line(34, hy + 2, 24, hy + 5, '#4a2410', 4);
+  box(-34, hy - 20, 68, 8, '#fff'); circle(0, hy - 16, 4, '#e0352b');
+  const happy = G && G.combo >= 5;
+  [-13, 13].forEach(x => { if (happy) { line(x - 5, hy - 1, x, hy - 6, '#222', 3); line(x, hy - 6, x + 5, hy - 1, '#222', 3); } else circle(x, hy - 3, 4, '#222'); });
+  oval(0, hy + 8, 5, 3.5, '#4a2410'); cx.beginPath(); cx.arc(0, hy + 13, 8, .2, Math.PI - .2); cx.strokeStyle = '#4a2410'; cx.lineWidth = 2.5; cx.stroke();
+  [0, 1].forEach(i => { const d = i ? 1 : -1, down = G && t - G.arm[i] >= 0 && t - G.arm[i] < .12;
+    const ex = d * 46, ey = (down ? -36 : -78) - bob; line(d * 20, -66 - bob, ex, ey, '#f2942e', 11); line(ex, ey, ex - d * (down ? 26 : -8), ey + (down ? 10 : -30), '#f5d9a0', 6); });
+  oval(0, -4, 46, 12, '#7a2f14'); box(-46, -28, 92, 24, '#a8461f'); oval(0, -28, 46, 13, '#f8ead0');
+  for (let i = -3; i <= 3; i++) circle(i * 13, -10, 2.5, '#ffd34d');
+  cx.restore();
+}
+const JUDGE_COLOR = { perfect:'#ffd34d', good:'#7ee0a0', miss:'#b9b6e0' };
+function draw() {
+  resize(); if (!W || !H) return;
+  const laneH = Math.max(72, Math.min(110, H * .27)), sh = H - laneH, time = clock();
+  scene(sh, time);
+  box(0, sh, W, laneH, '#0b0a22'); box(0, sh, W, 3, '#ffd34d'); box(0, H - 3, W, 3, '#ffd34d');
+  const y = sh + laneH / 2, r = laneH * .32, jx = r + 22;
+  cx.beginPath(); cx.arc(jx, y, r + 8, 0, 7); cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.stroke();
+  if (!G) return;
+  const t = now(), letter = (c, x, ly, rr) => { circle(x, ly, rr + 3, '#fff'); circle(x, ly, rr, RED.includes(c) ? '#e0352b' : '#2478c4');
+    cx.fillStyle = '#fff'; cx.font = '700 ' + Math.round(rr * 1.4) + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic';
+    const m = cx.measureText(c); cx.fillText(c, x, ly + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); };
+  if (state !== 'result') for (let i = G.notes.length - 1; i >= 0; i--) {
+    const n = G.notes[i]; if (n.done && n.done !== 'miss') continue;
+    const x = jx + (n.t - t) / G.travel * (W - jx);
+    if (x > W + r || x < -r) continue;
+    cx.globalAlpha = n.done === 'miss' ? .35 : 1; letter(n.c, x, y, r); cx.globalAlpha = 1;
+  }
+  G.fx = G.fx.filter(f => t - f.t < .6);
+  G.fx.forEach(f => { const k = (t - f.t) / .6;
+    if (f.type === 'boom') firework(W * f.x, sh * f.y + 30, 15 + k * 55, '#ffd34d', 1 - k);
+    else { cx.globalAlpha = 1 - k; letter(f.c, jx + k * 70, y - k * (laneH + 20), r * (1 - k * .5)); cx.globalAlpha = 1; } });
+  if (G.flash && t - G.flash.t < .6 && state !== 'result') {
+    const ty = Math.max(30, sh * .45);
+    cx.textAlign = 'left'; cx.textBaseline = 'alphabetic'; cx.lineJoin = 'round';
+    const say = (str, yy, size, color) => { cx.font = '800 ' + size + 'px system-ui,"Noto Sans TC",sans-serif'; cx.lineWidth = 5; cx.strokeStyle = '#0b0a22'; cx.strokeText(str, 12, yy); cx.fillStyle = color; cx.fillText(str, 12, yy); };
+    say(zhOf(G.flash.kind), ty, 26, JUDGE_COLOR[G.flash.kind]);
+    if (other(G.flash.kind)) say(other(G.flash.kind), ty + 22, 16, JUDGE_COLOR[G.flash.kind]);
+    if (G.combo >= 3) say(G.combo + ' ' + both('combo', ' '), ty + 46, 15, '#fff');
+  }
+}
+function loop() { if (state === 'play') update(); draw(); raf = requestAnimationFrame(loop); }
+
+/* ───── 事件 ───── */
+$('startBtn').addEventListener('click', start);
+$('againBtn').addEventListener('click', start);
+$('restartBtn').addEventListener('click', start);
+$('pauseBtn').addEventListener('click', pause);
+$('resumeBtn').addEventListener('click', resume);
+$('pauseMenuBtn').addEventListener('click', toMenu);
+$('menuBtn').addEventListener('click', () => { toMenu(); renderMenu(); });
+$('shareBtn').addEventListener('click', share);
+window.addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { state === 'play' ? pause() : resume(); return; }
+  let c = String(e.key).toLowerCase();                       // 注音／拼音輸入法開著時 key 不是字母，改看實體按鍵
+  if (!/^[a-z]$/.test(c)) { const m = /^Key([A-Z])$/.exec(e.code); c = m ? m[1].toLowerCase() : ''; }
+  if (/^[bpdtgk]$/.test(c)) { e.preventDefault(); press(c); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('contextmenu', e => e.preventDefault());
+window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
+
+renderMenu(); toMenu(); loop();
+window.__pp = { get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, SPEEDS };   // 測試用
+})();
+</script>
+<script>
+/*@@MUTE@@*/
+</script>
+/*@@PLAYS@@*/
+</body>
+</html>
