@@ -203,26 +203,28 @@ const ZY = { b:'ㄅ', p:'ㄆ', d:'ㄉ', t:'ㄊ', g:'ㄍ', k:'ㄎ' };
 const ZY_KEY = { Digit1:'b', KeyQ:'p', Digit2:'d', KeyW:'t', KeyE:'g', KeyD:'k' };
 const disp = c => prefs.sym === 'zy' ? ZY[c] : c;
 const LEVELS = [{id:'bp', pairs:[0]}, {id:'dt', pairs:[1]}, {id:'gk', pairs:[2]}, {id:'mix', pairs:null}];
-/* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），拍子、旋律、鼓點都不同。
+/* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），每首的樂器、鼓點、音階、旋律都不一樣，名字也對得上曲風。
    旋律每拍一格：第一個數字＝正拍的音，第二個數字（有的話）＝半拍的音。譜面只會在「旋律真的有出聲」的位置放音符，所以一定踩在節奏上。 */
 const DIFFS = { slow:{travel:2.8, eighth:0}, normal:{travel:2.3, eighth:.55}, fast:{travel:1.8, eighth:.75} };
-const MAJ = [0,2,4,7,9,12,14,16,19,21], MIN = [0,3,5,7,10,12,15,17,19,22];
+const MAJ = [0,2,4,7,9,12,14,16,19,21], MIN = [0,3,5,7,10,12,15,17,19,22];      // 大調／小調五聲音階
+const DIA = [0,2,4,5,7,9,11,12,14,16], MIX = [0,2,4,5,7,9,10,12,14,16];         // 大調七聲、混合利地安（嘉年華）
+const NMIN = [0,2,3,5,7,8,10,12,14,15], HMIN = [0,2,3,5,7,8,11,12,14,15];       // 自然小調、和聲小調（獅子的緊張感）
 const M = s => s.split(' ');
 const SONGS = {
   slow: [
-    { id:'s1', bpm:70, root:392,    scale:MAJ, bass:[0,-5,-3,-5], mel:M('0 2 4 2 0 2 45 7 7 5 4 2 4 2 02 0'), name:['廟會出發','庙会出发','Rumbo al templo','Off to the temple'] },
-    { id:'s2', bpm:74, root:440,    scale:MAJ, bass:[0,-3,-5,-5], mel:M('0 4 2 4 7 4 2 0 5 4 2 4 5 7 4 0'), name:['紅燈籠','红灯笼','Faroles rojos','Red lanterns'] },
-    { id:'s3', bpm:78, root:349.23, scale:MAJ, bass:[0,-5,0,-5], mel:M('2 4 7 4 2 0 2 4 4 7 9 7 4 2 4 0'), name:['夜市散步','夜市散步','Paseo por el mercado','Night market stroll'] }
+    { id:'s1', bpm:70, root:392,    scale:MAJ,  style:'temple',   bass:[0,-5,-3,-5], mel:M('0 2 4 2 0 2 45 7 7 5 4 2 4 2 02 0'), name:['廟會出發','庙会出发','Rumbo al templo','Off to the temple'] },
+    { id:'s2', bpm:74, root:330,    scale:MIN,  style:'lantern',  bass:[0,-3,-5,-5], mel:M('4 2 0 2 4 7 4 2 5 4 2 0 2 4 2 0'), name:['紅燈籠','红灯笼','Faroles rojos','Red lanterns'] },
+    { id:'s3', bpm:78, root:349.23, scale:DIA,  style:'market',   bass:[0,-5,0,-5],  mel:M('2 4 5 4 2 0 2 4 7 5 4 2 4 5 7 4'), name:['夜市散步','夜市散步','Paseo por el mercado','Night market stroll'] }
   ],
   normal: [
-    { id:'n1', bpm:92,  root:392,    scale:MAJ, bass:[0,-5,-3,-5], mel:M('0 24 4 45 7 54 2 02 4 47 9 79 7 54 2 04'), name:['舞龍舞獅','舞龙舞狮','Danza del dragón','Dragon dance'] },
-    { id:'n2', bpm:96,  root:440,    scale:MAJ, bass:[0,-3,-5,0],  mel:M('4 24 0 02 4 45 7 4 9 79 7 54 4 24 2 0'), name:['花燈遊行','花灯游行','Desfile de luces','Lantern parade'] },
-    { id:'n3', bpm:100, root:466.16, scale:MAJ, bass:[0,-5,-3,-5], mel:M('0 04 4 47 7 75 4 24 0 04 4 45 7 79 9 7'), name:['鑼鼓喧天','锣鼓喧天','Gongs y tambores','Gongs and drums'] }
+    { id:'n1', bpm:92,  root:392,    scale:MAJ,  style:'dragon',   bass:[0,-5,-3,-5], mel:M('0 04 4 47 7 74 4 0 04 7 79 9 75 4 24 0'), name:['舞龍舞獅','舞龙舞狮','Danza del dragón','Dragon dance'] },
+    { id:'n2', bpm:96,  root:440,    scale:DIA,  style:'parade',   bass:[0,-3,-5,0],  mel:M('4 24 0 02 4 45 7 4 9 79 7 54 4 24 2 0'), name:['花燈遊行','花灯游行','Desfile de luces','Lantern parade'] },
+    { id:'n3', bpm:100, root:466.16, scale:MIN,  style:'gongs',    bass:[0,-5,-3,-5], mel:M('0 0 3 34 4 47 7 7 5 54 4 3 34 2 0 0'), name:['鑼鼓喧天','锣鼓喧天','Gongs y tambores','Gongs and drums'] }
   ],
   fast: [
-    { id:'f1', bpm:112, root:440,    scale:MIN, bass:[0,-4,-2,-4], mel:M('02 23 35 54 47 75 52 20 03 35 57 79 97 75 53 30'), name:['煙火大會','烟火大会','Fuegos artificiales','Fireworks night'] },
-    { id:'f2', bpm:120, root:392,    scale:MIN, bass:[0,-2,-4,-2], mel:M('04 43 35 57 75 53 30 02 04 45 57 79 97 75 53 32'), name:['獅子衝衝衝','狮子冲冲冲','¡Leones al ataque!','Charge of the lions'] },
-    { id:'f3', bpm:128, root:493.88, scale:MAJ, bass:[0,-5,-3,-5], mel:M('00 24 47 75 59 97 75 52 24 47 79 97 75 54 42 20'), name:['祭典狂歡','祭典狂欢','Gran carnaval','Festival frenzy'] }
+    { id:'f1', bpm:112, root:440,    scale:NMIN, style:'fireworks',bass:[0,-4,-2,-4], mel:M('02 23 35 54 47 75 52 20 03 35 57 79 97 75 53 30'), name:['煙火大會','烟火大会','Fuegos artificiales','Fireworks night'] },
+    { id:'f2', bpm:120, root:392,    scale:HMIN, style:'lions',    bass:[0,-2,-4,-2], mel:M('04 43 35 57 75 53 30 02 04 45 57 79 97 75 53 32'), name:['獅子衝衝衝','狮子冲冲冲','¡Leones al ataque!','Charge of the lions'] },
+    { id:'f3', bpm:128, root:493.88, scale:MIX,  style:'carnival', bass:[0,-5,-3,-5], mel:M('00 24 47 75 59 97 75 52 24 47 79 97 75 54 42 20'), name:['祭典狂歡','祭典狂欢','Gran carnaval','Festival frenzy'] }
   ]
 };
 const songOf = (d, i) => SONGS[d][i] || SONGS[d][0];
@@ -277,8 +279,9 @@ function audio() {
   } catch (e) {}
   return ac;
 }
+let MV = 1;   // 播音樂時暫時縮小音量，避免樂器疊在一起爆音
 function tone(freq, end, dur, vol, type, when) {
-  if (!ac) return;
+  if (!ac) return; vol *= MV;
   try {
     const t = ac.currentTime + (when || 0), o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t); if (end !== freq) o.frequency.exponentialRampToValueAtTime(end, t + dur);
@@ -288,7 +291,7 @@ function tone(freq, end, dur, vol, type, when) {
   } catch (e) {}
 }
 function noise(dur, vol, hp, when) {
-  if (!ac) return;
+  if (!ac) return; vol *= MV;
   try {
     const t = ac.currentTime + (when || 0), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp;
@@ -322,20 +325,92 @@ function voiceOut(c) {
 }
 const stopMusic = () => { music.forEach(n => { try { n.stop(); } catch (e) {} }); music = []; };
 const drumSound = red => { if (red) { tone(170, 60, .22, .7, 'sine'); noise(.05, .2, 400); } else { tone(520, 300, .1, .35, 'triangle'); noise(.07, .35, 2500); } };
-/* 一拍的音樂：鼓、低音、旋律都從這首歌的資料來，譜面也用同一份資料，所以敲的點就是你聽到的拍子 */
+/* 帶一點緩慢起音、可以滑音的聲音（笛子、二胡用） */
+function toneA(freq, dur, vol, when, atk, type, from) {
+  if (!ac) return; vol *= MV;
+  try {
+    const t = ac.currentTime + (when || 0), o = ac.createOscillator(), g = ac.createGain(); dur = Math.max(dur, atk + .03);
+    o.type = type; o.frequency.setValueAtTime(from || freq, t); if (from) o.frequency.exponentialRampToValueAtTime(freq, t + Math.min(.09, dur * .3));
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + atk); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+    music.push(o);
+  } catch (e) {}
+}
+/* 樂器（全部用程式合成）。鼓類都帶一點中高頻，手機小喇叭才聽得到 */
+const V = {
+  pluck(fr, dur, vol, w) { tone(fr, fr, dur, vol, 'triangle', w); tone(fr * 2, fr * 2, dur * .35, vol * .4, 'sine', w); },                                   // 古箏／撥弦
+  bell(fr, dur, vol, w) { tone(fr, fr, dur, vol, 'sine', w); tone(fr * 2.76, fr * 2.76, dur * .55, vol * .35, 'sine', w); tone(fr * 5.4, fr * 5.4, dur * .25, vol * .15, 'sine', w); },   // 鈴／鐘琴
+  flute(fr, dur, vol, w) { toneA(fr, dur, vol, w, .06, 'sine'); toneA(fr * 2, dur, vol * .12, w, .06, 'sine'); },                                              // 笛
+  erhu(fr, dur, vol, w) { toneA(fr, dur, vol, w, .05, 'triangle', fr * .95); toneA(fr * 2, dur, vol * .15, w, .05, 'sine', fr * 1.9); },                         // 二胡（從低一點的音滑上去）
+  reed(fr, dur, vol, w) { tone(fr * .996, fr * .996, dur, vol * .5, 'square', w); tone(fr * 1.004, fr * 1.004, dur, vol * .5, 'square', w); },                 // 嗩吶感的鼻音
+  lead(fr, dur, vol, w, type) { tone(fr, fr, dur, vol, type || 'square', w); },
+  wood(vol, w, hi) { tone(hi ? 1300 : 850, hi ? 1000 : 600, .05, vol, 'square', w); noise(.02, vol * .5, 3000, w); },                                           // 木魚
+  taiko(vol, w, p) { p = p || 160; tone(p, 55, .22, vol, 'sine', w); tone(p * 1.6, p * .7, .08, vol * .6, 'triangle', w); noise(.04, vol * .3, 300, w); },       // 太鼓
+  kick(vol, w) { tone(95, 50, .18, vol, 'sine', w); tone(200, 80, .09, vol * .75, 'triangle', w); },
+  gong(vol, w) { V.bell(180, 1.3, vol, w); noise(.2, vol * .3, 900, w); },                                                                                       // 鑼
+  crash(vol, w) { noise(.5, vol, 5000, w); },
+  snare(vol, w) { noise(.09, vol, 1800, w); tone(230, 170, .06, vol * .5, 'triangle', w); },
+  hat(vol, w) { noise(.03, vol, 6500, w); },
+  cow(vol, w, hi) { const f = hi ? 830 : 560; tone(f, f, .07, vol, 'square', w); }
+};
+/* 每種曲風怎麼配：樂器、鼓點、低音都不同。i＝第幾拍、d＝延遲、b＝一拍幾秒、f＝音名轉頻率、sc＝音階、tok＝這一拍的旋律、bn＝這四拍的低音 */
+const STYLES = {
+  temple(i, d, b, f, sc, tok, bn) {          // 廟會：木魚每拍敲、鑼、笛子
+    V.wood(i % 4 === 0 ? .3 : .16, d, i % 2 === 1); if (i % 4 === 0) V.taiko(.3, d, 140); if (i % 8 === 0) V.gong(.15, d);
+    V.flute(f(sc[+tok[0]]), b * .95, .12, d); if (tok.length > 1) V.flute(f(sc[+tok[1]]), b * .45, .09, d + b / 2);
+    if (i % 2 === 0) tone(f(bn - 12), f(bn - 12), b * 1.8, .1, 'sine', d);
+  },
+  lantern(i, d, b, f, sc, tok, bn) {         // 紅燈籠：古箏撥弦、輕輕的搖沙
+    if (i % 4 === 0) V.kick(.2, d); if (i % 4 === 2) V.taiko(.1, d, 200); V.hat(.05, d + b / 2);
+    V.pluck(f(sc[+tok[0]]), b * .9, .13, d); if (tok.length > 1) V.pluck(f(sc[+tok[1]]), b * .45, .09, d + b / 2); V.pluck(f(bn + 7), b * .4, .05, d + b / 2);
+    if (i % 2 === 0) V.pluck(f(bn - 12), b * 1.4, .13, d);
+  },
+  market(i, d, b, f, sc, tok, bn) {          // 夜市：輕快跳躍、短音符、拍手
+    if (i % 4 === 0 || i % 4 === 2) V.kick(i % 4 === 0 ? .3 : .2, d); if (i % 2 === 1) V.snare(.18, d); V.hat(.06, d); V.hat(.04, d + b / 2);
+    V.lead(f(sc[+tok[0]]), b * .2, .08, d, 'square'); if (tok.length > 1) V.lead(f(sc[+tok[1]]), b * .15, .06, d + b / 2, 'square');
+    V.lead(f(bn - 12 + [0, 2, 4, 2][i % 4]), b * .35, .13, d, 'triangle');
+  },
+  dragon(i, d, b, f, sc, tok, bn) {          // 舞龍舞獅：太鼓「咚咚咚卡」、嗩吶
+    const k = i % 4; if (k === 0) V.taiko(.36, d, 130); else if (k === 1) V.taiko(.16, d, 210); else if (k === 2) V.taiko(.26, d, 150); else { V.wood(.2, d, true); V.taiko(.12, d, 250); }
+    if (k % 2 === 1) V.wood(.1, d + b / 2, true); if (i % 8 === 0) V.crash(.16, d); if (i % 16 === 0) V.gong(.1, d);
+    V.reed(f(sc[+tok[0]]), b * .8, .08, d); if (tok.length > 1) V.reed(f(sc[+tok[1]]), b * .4, .06, d + b / 2);
+    if (i % 2 === 0) tone(f(bn - 12), f(bn - 12), b * .9, .1, 'sine', d);
+  },
+  parade(i, d, b, f, sc, tok, bn) {          // 花燈遊行：鐘琴、進行曲小鼓
+    if (i % 4 === 0 || i % 4 === 2) V.kick(i % 4 === 0 ? .3 : .2, d); V.snare(.1, d); if (i % 2 === 1) V.snare(.06, d + b * .75); if (i % 4 === 3) V.bell(3000, .35, .05, d + b / 2);
+    V.bell(f(sc[+tok[0]]) * 2, b * .6, .07, d); if (tok.length > 1) V.bell(f(sc[+tok[1]]) * 2, b * .4, .055, d + b / 2);
+    V.lead(f(bn - 12 + (i % 2 ? 7 : 0)), b * .35, .12, d, 'triangle');
+  },
+  gongs(i, d, b, f, sc, tok, bn) {           // 鑼鼓喧天：鑼聲、切分的鼓、二胡
+    if (i % 2 === 0) V.gong(i % 8 === 0 ? .22 : .13, d);
+    const p = 'KxkxKkxk'[i % 8]; if (p === 'K') V.taiko(.34, d, 120); else if (p === 'k') V.taiko(.16, d, 190); V.wood(.05, d, true);
+    V.erhu(f(sc[+tok[0]]), b * .9, .11, d); if (tok.length > 1) V.erhu(f(sc[+tok[1]]), b * .4, .08, d + b / 2);
+  },
+  fireworks(i, d, b, f, sc, tok, bn) {       // 煙火大會：電子琴音、琶音、四四拍大鼓
+    V.kick(i % 4 === 0 ? .34 : .26, d); if (i % 2 === 1) V.snare(.16, d); V.hat(.07, d + b / 2);
+    for (let k = 0; k < 4; k++) V.lead(f(bn + [0, 7, 12, 7][k]), b * .2, .045, d + k * b / 4, 'square');
+    V.lead(f(sc[+tok[0]]), b * .5, .07, d, 'sawtooth'); if (tok.length > 1) V.lead(f(sc[+tok[1]]), b * .35, .055, d + b / 2, 'sawtooth');
+    V.lead(f(bn - 12), b * .4, .1, d, 'sine'); V.lead(f(bn - 12), b * .4, .1, d + b / 2, 'sine'); if (i % 16 === 15) noise(b * .9, .12, 4000, d);
+  },
+  lions(i, d, b, f, sc, tok, bn) {           // 獅子衝衝衝：快鼓、銅管重音、嗩吶
+    if (i % 4 === 0 || i % 4 === 2) V.kick(.34, d); if (i % 2 === 1) V.snare(.24, d); if (i % 2 === 0) V.taiko(.14, d + b / 2, 200);
+    if (i % 8 === 0) { V.crash(.18, d); V.gong(.1, d); } if (i % 16 === 15) [0, .25, .5, .75].forEach((x, k) => V.taiko(.18, d + b * x, 220 - k * 25));
+    if (i % 4 === 0) [0, 7, 12].forEach(n => V.lead(f(bn + n), b * .3, .05, d, 'sawtooth')); if (i % 4 === 2) [0, 7, 12].forEach(n => V.lead(f(bn + n), b * .25, .045, d + b * .75, 'sawtooth'));
+    V.reed(f(sc[+tok[0]]), b * .45, .08, d); if (tok.length > 1) V.reed(f(sc[+tok[1]]), b * .35, .065, d + b / 2);
+  },
+  carnival(i, d, b, f, sc, tok, bn) {        // 祭典狂歡：森巴打擊、牛鈴、口哨
+    [.09, .04, .06, .04].forEach((v, k) => V.hat(v, d + k * b / 4));
+    if (i % 2 === 0) V.taiko(.3, d, 100); else V.taiko(.15, d, 160);
+    if (i % 4 === 0) V.cow(.07, d); if (i % 4 === 1) V.cow(.07, d + b / 2, true); if (i % 4 === 3) V.cow(.07, d);
+    V.lead(f(sc[+tok[0]]) * 2, b * .3, .08, d, 'sine'); if (tok.length > 1) V.lead(f(sc[+tok[1]]) * 2, b * .25, .065, d + b / 2, 'sine');
+    V.lead(f(bn - 12), b * .4, .12, d + (i % 2 ? b * .75 : 0), 'triangle');
+  }
+};
 function playBeat(i, delay, beat, song, diff) {
-  if (music.length > 80) music = music.slice(-60);
-  const tok = song.mel[i % 16], f = n => song.root * Math.pow(2, n / 12), sc = song.scale;
-  tone(95, 55, .18, i % 4 === 0 ? .32 : i % 2 === 0 ? .2 : .1, 'sine', delay);                 // 大鼓
-  tone(i % 4 === 0 ? 210 : 170, 90, .09, i % 4 === 0 ? .26 : .1, 'triangle', delay);            // 大鼓的中頻「咚」：手機小喇叭播不出 95Hz，靠這個聽得到拍子
-  if (i % 4 === 0) noise(.04, .2, 1500, delay);                                                    // 小節第 1 拍（重拍）多一下敲擊聲
-  if (diff !== 'slow' && i % 2 === 1) noise(.08, .16, 1500, delay);                               // 2、4 拍小鼓
-  noise(.03, .09, 5000, delay + beat / 2);                                                         // 半拍沙沙
-  if (diff === 'fast') noise(.03, .07, 6500, delay);
-  if (i % 4 === 3) tone(900, 700, .05, .1, 'square', delay + beat * .75);
-  if (i % 2 === 0) { const bn = song.bass[Math.floor(i / 4) % 4]; tone(f(bn - 12), f(bn - 12), beat * .9, .12, 'sine', delay); }
-  tone(f(sc[+tok[0]]), f(sc[+tok[0]]), beat * .42, .07, 'triangle', delay);
-  if (tok.length > 1) tone(f(sc[+tok[1]]), f(sc[+tok[1]]), beat * .38, .05, 'triangle', delay + beat / 2);
+  if (music.length > 160) music = music.slice(-120);
+  const f = n => song.root * Math.pow(2, n / 12);
+  MV = .72;
+  try { (STYLES[song.style] || STYLES.temple)(i, delay, beat, f, song.scale, song.mel[i % 16], song.bass[Math.floor(i / 4) % 4]); } finally { MV = 1; }
 }
 
 /* ───── 唸出聲音（瀏覽器語音，只選台灣／普通話；每個聲母用第一聲的字代替，送氣與不送氣成對） ───── */
@@ -673,7 +748,14 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
 
 renderMenu(); toMenu(); loop();
-window.__pp = { say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
+async function renderSong(diff, idx, beats) {   // 測試／試聽用：不真的播，離線把前幾拍錄成波形
+  const song = songOf(diff, idx), beat = 60 / song.bpm, sr = 22050, saveAc = ac, saveNoise = noiseBuf, saveMusic = music;
+  const oc = new OfflineAudioContext(1, Math.ceil((beats * beat + 1.6) * sr), sr);
+  ac = oc; music = []; noiseBuf = oc.createBuffer(1, sr * .2, sr); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  try { for (let i = 0; i < beats; i++) playBeat(i, i * beat, beat, song, diff); const r = await oc.startRendering(); return Array.from(r.getChannelData(0)); }
+  finally { ac = saveAc; noiseBuf = saveNoise; music = saveMusic; }
+}
+window.__pp = { renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
 })();
 </script>
 <script>
