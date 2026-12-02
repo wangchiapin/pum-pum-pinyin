@@ -49,7 +49,7 @@ with sync_playwright() as p:
             check(all(('red' if c in 'bdg' else 'blue') in pg.get_attribute(f'.drum[data-c={c}]','class') for c in L), f'{lv}/{sp} 紅藍正確')
             if lv=='mix': check(drums[0] in 'bdg' and drums[2] in 'bdg' and drums[1] in 'ptk' and drums[3] in 'ptk', '手機左紅右藍')
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
-    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs'])") == {'level':'mix','diff':'fast','song':0,'voice':True}, '記住關卡與難度')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs'])") == {'level':'mix','diff':'fast','song':0,'voice':True,'sym':'py'}, '記住關卡與難度')
     pg.reload(); pg.wait_for_timeout(500)
     check(pg.get_attribute('#levelOpts [data-v=mix]','aria-pressed')=='true' and pg.get_attribute('#diffOpts [data-v=fast]','aria-pressed')=='true', '重開後還在')
     check(not errs, '沒有錯誤 %s'%errs)
@@ -252,6 +252,37 @@ with sync_playwright() as p:
     check(repeat == 0, '隨機：不會連續兩局同一組')
     pg.click('#startBtn'); b0 = pg.evaluate("__pp.G.beast"); skip(pg)
     check(pg.evaluate("__pp.state")=='result' and pg.evaluate("__pp.G.beast")==b0 and pg.evaluate("__pp.frameSide()")=='idle', '結算畫面還是同一組、待機'); b.close()
+
+
+    print('== 拼音／注音顯示')
+    b, pg, errs = fresh(p)
+    check(pg.evaluate("__pp.prefs.sym")=='py' and pg.inner_text('.drum >> nth=0')=='b', '預設拼音')
+    check(pg.is_visible('#symOpts') and pg.locator('#symOpts .opt').count()==2, '設定有拼音／注音兩個選項')
+    pg.click('#levelOpts [data-v=mix]'); pg.click('#symOpts [data-v=zy]')
+    shown = pg.eval_on_selector_all('.drum','e=>e.map(x=>x.dataset.c+":"+x.textContent)')
+    check(len(shown)==4 and all(x.split(':')[1]=={'b':'ㄅ','p':'ㄆ','d':'ㄉ','t':'ㄊ','g':'ㄍ','k':'ㄎ'}[x.split(':')[0]] for x in shown), '鼓上改成注音 %s'%shown)
+    check('ㄅ / ㄆ' in txt(pg,'#levelOpts [data-v=bp]') and 'ㄉ / ㄊ' in txt(pg,'#levelOpts [data-v=dt]') and 'ㄍ / ㄎ' in txt(pg,'#levelOpts [data-v=gk]'), '關卡名稱改成注音')
+    check('注音' in txt(pg,'.note') and 'ㄅ1' in txt(pg,'.note') and '拼音跑' not in txt(pg,'.note'), '說明文字改成注音並列出鍵位')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).sym")=='zy', '記住選注音')
+    pg.reload(); pg.wait_for_timeout(500)
+    check(pg.evaluate("__pp.prefs.sym")=='zy' and pg.inner_text('#symOpts [aria-pressed=true]').startswith('注音'), '重新整理後還是注音')
+    ZH = {'b':'ㄅ','p':'ㄆ','d':'ㄉ','t':'ㄊ','g':'ㄍ','k':'ㄎ'}
+    ZK = {'b':'Digit1','p':'KeyQ','d':'Digit2','t':'KeyW','g':'KeyE','k':'KeyD'}
+    for lv, pair in (('bp','bp'),('dt','dt'),('gk','gk')):
+        pg.click(f'#levelOpts [data-v={lv}]'); pg.click('#startBtn'); pg.wait_for_timeout(200)
+        for c in pair:
+            pg.evaluate("([c])=>{const n=__pp.G.notes.find(x=>!x.done); n.c=c; __pp.G.t0=performance.now()/1000-n.t}", [c])
+            before = pg.evaluate("__pp.G.perfect+__pp.G.good"); pg.keyboard.press(ZK[c])
+            check(pg.evaluate("__pp.G.perfect+__pp.G.good")-before==1, f'{lv} 關：注音鍵 {ZK[c]} 敲 {ZH[c]} 命中')
+        other_pair = 'dt' if lv != 'dt' else 'bp'
+        pg.evaluate("(()=>{const n=__pp.G.notes.find(x=>!x.done); __pp.G.t0=performance.now()/1000-n.t})()")
+        s0 = pg.evaluate("__pp.G.perfect+__pp.G.good+__pp.G.miss"); pg.keyboard.press(pair[0])
+        check(pg.evaluate("__pp.G.perfect+__pp.G.good+__pp.G.miss")==s0, f'{lv} 關：注音版按拼音字母 {pair[0]} 沒作用')
+        skip(pg); check(all(ZH[c] in txt(pg,'#letterTable') for c in pair) and not any(c in txt(pg,'#letterTable').split() for c in pair), f'{lv} 關：結算字母列是注音')
+        pg.click('#menuBtn')
+    pg.click('#symOpts [data-v=py]'); pg.wait_for_timeout(100)
+    check(set(pg.eval_on_selector_all('.drum','e=>e.map(x=>x.textContent)'))<=set('bpdtgk') and '拼音跑' in txt(pg,'.note'), '切回拼音：鼓與說明都換回來')
+    check(not errs, '沒有程式錯誤 %s'%errs); b.close()
 
     print('== 版面')
     for w,h in ((320,568),(360,620),(390,750),(768,1000),(1280,720),(844,390)):
