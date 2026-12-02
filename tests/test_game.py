@@ -3,6 +3,11 @@ import json, re, sys
 from common import *
 R = Runner(); check = R.check
 PAIRS = [['b','p'],['d','t'],['g','k']]
+LV = {'bp':['b','p'],'dt':['d','t'],'gk':['g','k'],'jq':['j','q'],'zzh':['z','zh'],'cch':['c','ch'],'sshx':['s','sh','x']}
+REDS = ['b','d','g','j','z','c','s','x']
+ZH = {'b':'ㄅ','p':'ㄆ','d':'ㄉ','t':'ㄊ','g':'ㄍ','k':'ㄎ','j':'ㄐ','q':'ㄑ','x':'ㄒ','zh':'ㄓ','ch':'ㄔ','sh':'ㄕ','z':'ㄗ','c':'ㄘ','s':'ㄙ'}
+ZK = {'b':'Digit1','p':'KeyQ','d':'Digit2','t':'KeyW','g':'KeyE','k':'KeyD','j':'KeyR','q':'KeyF','x':'KeyV','zh':'Digit5','ch':'KeyT','sh':'KeyG','z':'KeyY','c':'KeyH','s':'KeyN'}
+PYK = lambda c: 'h' if c in ('zh','ch','sh') else c
 BOT = """(mode) => new Promise(res => {
   const P = window.__pp, seen = new Set();
   (function step(){
@@ -38,20 +43,21 @@ with sync_playwright() as p:
         check(any(x['eighth'] for x in r) == (sp!='slow'), sp+' 半拍只在普通／快')
     lens = {sp: pg.evaluate("__pp.buildChart(['b','p'],'%s').length"%sp) for sp in ('slow','normal','fast')}
     check(lens['slow'] < lens['normal'] < lens['fast'], '速度越快音符越多 %s'%lens)
+    r3 = pg.evaluate("Array.from({length:100},()=>{const n=__pp.buildChart(['s','sh','x'],'normal'); return {head:n.slice(0,12).map(x=>x.c).join(','), all:new Set(n.map(x=>x.c)).size, ok:n.every(x=>['s','sh','x'].includes(x.c))}})")
+    check(all(x['ok'] and x['all']==3 and x['head']=='s,s,s,s,sh,sh,sh,sh,x,x,x,x' for x in r3), '三個音的關卡：前面每個音各一小節，之後三個音都會出現')
 
     print('== 關卡與難度（真的點按鈕）')
-    for i, lv in enumerate(['bp','dt','gk','mix']):
+    check(pg.locator('#levelOpts .opt').count()==7 and pg.locator('#levelOpts [data-v=mix]').count()==0, '關卡只有 7 個相似音關卡，沒有混合')
+    for lv in LV:
         for sp in ('slow','normal','fast'):
             pg.click(f'#levelOpts [data-v={lv}]'); pg.click(f'#diffOpts [data-v={sp}]'); pg.click('#startBtn'); pg.wait_for_timeout(150)
             L = pg.evaluate("__pp.G.letters"); drums = pg.eval_on_selector_all('.drum', 'e=>e.map(x=>x.dataset.c)')
-            exp = 4 if lv=='mix' else 2
-            check(len(L)==exp and sorted(drums)==sorted(L) and (lv=='mix' or L==PAIRS[i]) and pg.evaluate("__pp.G.diff")==sp, f'{lv}/{sp} 鼓 {drums}')
-            check(all(('red' if c in 'bdg' else 'blue') in pg.get_attribute(f'.drum[data-c={c}]','class') for c in L), f'{lv}/{sp} 紅藍正確')
-            if lv=='mix': check(drums[0] in 'bdg' and drums[2] in 'bdg' and drums[1] in 'ptk' and drums[3] in 'ptk', '手機左紅右藍')
+            check(L==LV[lv] and drums==L and pg.evaluate("__pp.G.diff")==sp, f'{lv}/{sp} 鼓 {drums}')
+            check(all(('red' if c in REDS else 'blue') in pg.get_attribute(f'.drum[data-c={c}]','class') for c in L), f'{lv}/{sp} 紅藍正確')
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
-    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs'])") == {'level':'mix','diff':'fast','song':0,'voice':True,'sym':'py'}, '記住關卡與難度')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs'])") == {'level':'sshx','diff':'fast','song':0,'voice':True,'sym':'py'}, '記住關卡與難度')
     pg.reload(); pg.wait_for_timeout(500)
-    check(pg.get_attribute('#levelOpts [data-v=mix]','aria-pressed')=='true' and pg.get_attribute('#diffOpts [data-v=fast]','aria-pressed')=='true', '重開後還在')
+    check(pg.get_attribute('#levelOpts [data-v=sshx]','aria-pressed')=='true' and pg.get_attribute('#diffOpts [data-v=fast]','aria-pressed')=='true', '重開後還在')
     check(not errs, '沒有錯誤 %s'%errs)
 
     print('== 選歌：3 難度 × 3 首，打擊點貼著節奏')
@@ -172,7 +178,7 @@ with sync_playwright() as p:
         pg.keyboard.press(('p' if c=='b' else 'b') if wrong else c); return c
     b, pg, errs = fresh(p, extra_init=SPY)
     pg.click('#startBtn'); pg.wait_for_timeout(500)
-    check(pg.evaluate("__pp.voiceReady()")=='bdgkpt', '六個錄音都載入了')
+    check(pg.evaluate("__pp.voiceReady()")==''.join(sorted(['b','p','d','t','g','k','j','q','x','zh','ch','sh','z','c','s'])), '十五個錄音都載入了')
     ok8 = True
     for i in range(8):                      # 前 8 顆有 b 也有 p：每次都要播剛敲的那個字母
         pg.evaluate("window.__plays=[]; window.__spoken=[]"); c = hit(pg)
@@ -258,30 +264,35 @@ with sync_playwright() as p:
     b, pg, errs = fresh(p)
     check(pg.evaluate("__pp.prefs.sym")=='py' and pg.inner_text('.drum >> nth=0')=='b', '預設拼音')
     check(pg.is_visible('#symOpts') and pg.locator('#symOpts .opt').count()==2, '設定有拼音／注音兩個選項')
-    pg.click('#levelOpts [data-v=mix]'); pg.click('#symOpts [data-v=zy]')
+    pg.click('#levelOpts [data-v=sshx]'); pg.click('#symOpts [data-v=zy]')
     shown = pg.eval_on_selector_all('.drum','e=>e.map(x=>x.dataset.c+":"+x.textContent)')
-    check(len(shown)==4 and all(x.split(':')[1]=={'b':'ㄅ','p':'ㄆ','d':'ㄉ','t':'ㄊ','g':'ㄍ','k':'ㄎ'}[x.split(':')[0]] for x in shown), '鼓上改成注音 %s'%shown)
-    check('ㄅ / ㄆ' in txt(pg,'#levelOpts [data-v=bp]') and 'ㄉ / ㄊ' in txt(pg,'#levelOpts [data-v=dt]') and 'ㄍ / ㄎ' in txt(pg,'#levelOpts [data-v=gk]'), '關卡名稱改成注音')
-    check('注音' in txt(pg,'.note') and 'ㄅ1' in txt(pg,'.note') and '拼音跑' not in txt(pg,'.note'), '說明文字改成注音並列出鍵位')
+    check(len(shown)==3 and all(x.split(':')[1]==ZH[x.split(':')[0]] for x in shown), '鼓上改成注音 %s'%shown)
+    check('ㄅ / ㄆ' in txt(pg,'#levelOpts [data-v=bp]') and 'ㄉ / ㄊ' in txt(pg,'#levelOpts [data-v=dt]') and 'ㄍ / ㄎ' in txt(pg,'#levelOpts [data-v=gk]') and 'ㄐ / ㄑ' in txt(pg,'#levelOpts [data-v=jq]') and 'ㄗ / ㄓ' in txt(pg,'#levelOpts [data-v=zzh]') and 'ㄙ / ㄕ / ㄒ' in txt(pg,'#levelOpts [data-v=sshx]'), '關卡名稱改成注音')
+    check('注音' in txt(pg,'.note') and 'ㄙN' in txt(pg,'.note') and 'ㄕG' in txt(pg,'.note') and 'ㄒV' in txt(pg,'.note') and '拼音跑' not in txt(pg,'.note'), '說明文字改成注音並列出鍵位')
     check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).sym")=='zy', '記住選注音')
     pg.reload(); pg.wait_for_timeout(500)
     check(pg.evaluate("__pp.prefs.sym")=='zy' and pg.inner_text('#symOpts [aria-pressed=true]').startswith('注音'), '重新整理後還是注音')
-    ZH = {'b':'ㄅ','p':'ㄆ','d':'ㄉ','t':'ㄊ','g':'ㄍ','k':'ㄎ'}
-    ZK = {'b':'Digit1','p':'KeyQ','d':'Digit2','t':'KeyW','g':'KeyE','k':'KeyD'}
-    for lv, pair in (('bp','bp'),('dt','dt'),('gk','gk')):
+    for lv, pair in LV.items():
         pg.click(f'#levelOpts [data-v={lv}]'); pg.click('#startBtn'); pg.wait_for_timeout(200)
         for c in pair:
             pg.evaluate("([c])=>{const n=__pp.G.notes.find(x=>!x.done); n.c=c; __pp.G.t0=performance.now()/1000-n.t}", [c])
             before = pg.evaluate("__pp.G.perfect+__pp.G.good"); pg.keyboard.press(ZK[c])
             check(pg.evaluate("__pp.G.perfect+__pp.G.good")-before==1, f'{lv} 關：注音鍵 {ZK[c]} 敲 {ZH[c]} 命中')
-        other_pair = 'dt' if lv != 'dt' else 'bp'
         pg.evaluate("(()=>{const n=__pp.G.notes.find(x=>!x.done); __pp.G.t0=performance.now()/1000-n.t})()")
-        s0 = pg.evaluate("__pp.G.perfect+__pp.G.good+__pp.G.miss"); pg.keyboard.press(pair[0])
-        check(pg.evaluate("__pp.G.perfect+__pp.G.good+__pp.G.miss")==s0, f'{lv} 關：注音版按拼音字母 {pair[0]} 沒作用')
-        skip(pg); check(all(ZH[c] in txt(pg,'#letterTable') for c in pair) and not any(c in txt(pg,'#letterTable').split() for c in pair), f'{lv} 關：結算字母列是注音')
+        s0 = pg.evaluate("__pp.G.perfect+__pp.G.good+__pp.G.miss"); pg.keyboard.press(PYK(pair[0]))
+        check(pg.evaluate("__pp.G.perfect+__pp.G.good+__pp.G.miss")==s0, f'{lv} 關：注音版按拼音字母 {PYK(pair[0])} 沒作用')
+        skip(pg); check(all(ZH[c] in txt(pg,'#letterTable') for c in pair), f'{lv} 關：結算字母列是注音')
         pg.click('#menuBtn')
     pg.click('#symOpts [data-v=py]'); pg.wait_for_timeout(100)
-    check(set(pg.eval_on_selector_all('.drum','e=>e.map(x=>x.textContent)'))<=set('bpdtgk') and '拼音跑' in txt(pg,'.note'), '切回拼音：鼓與說明都換回來')
+    check(set(pg.eval_on_selector_all('.drum','e=>e.map(x=>x.textContent)'))<=set(ZH) and '拼音跑' in txt(pg,'.note'), '切回拼音：鼓與說明都換回來')
+    # 拼音版電腦鍵盤：z/zh、c/ch、s/sh 的 h 鍵 ＝ 第二個音，其他音按自己的字母
+    for lv, pair in LV.items():
+        pg.click(f'#levelOpts [data-v={lv}]'); pg.click('#startBtn'); pg.wait_for_timeout(200)
+        for c in pair:
+            pg.evaluate("([c])=>{const n=__pp.G.notes.find(x=>!x.done); n.c=c; __pp.G.t0=performance.now()/1000-n.t}", [c])
+            before = pg.evaluate("__pp.G.perfect+__pp.G.good"); pg.keyboard.press(PYK(c))
+            check(pg.evaluate("__pp.G.perfect+__pp.G.good")-before==1, f'{lv} 關：拼音鍵 {PYK(c)} 敲 {c} 命中')
+        skip(pg); pg.click('#menuBtn')
     check(not errs, '沒有程式錯誤 %s'%errs); b.close()
 
 
@@ -348,10 +359,10 @@ with sync_playwright() as p:
     for w,h in ((320,568),(360,620),(390,750),(768,1000),(1280,720),(844,390)):
         b, pg, errs = fresh(p, width=w, height=h, wait=400)
         check(pg.evaluate("document.documentElement.scrollHeight<=innerHeight && document.documentElement.scrollWidth<=innerWidth"), f'{w}x{h} 整頁不捲動')
-        pg.locator('#startBtn').scroll_into_view_if_needed(); pg.click('#levelOpts [data-v=mix]'); pg.click('#startBtn'); pg.wait_for_timeout(200)
-        boxes = [pg.locator('.drum').nth(i).bounding_box() for i in range(4)]
+        pg.locator('#startBtn').scroll_into_view_if_needed(); pg.click('#levelOpts [data-v=sshx]'); pg.click('#startBtn'); pg.wait_for_timeout(200)
+        boxes = [pg.locator('.drum').nth(i).bounding_box() for i in range(3)]
         inside = all(x['x']>=0 and x['y']>=0 and x['x']+x['width']<=w+1 and x['y']+x['height']<=h+1 for x in boxes)
         apart = all(a['x']+a['width']<=c['x']+1 or c['x']+c['width']<=a['x']+1 or a['y']+a['height']<=c['y']+1 or c['y']+c['height']<=a['y']+1 for i,a in enumerate(boxes) for c in boxes[i+1:])
-        check(inside and apart, f'{w}x{h} 四面鼓都在畫面內、不重疊 {round(boxes[0]["width"])}px')
+        check(inside and apart, f'{w}x{h} 三面鼓都在畫面內、不重疊 {round(boxes[0]["width"])}px')
         pg.screenshot(path=f'/tmp/v_{w}x{h}.png'); b.close()
 print('失敗', R.fails); sys.exit(1 if R.fails else 0)

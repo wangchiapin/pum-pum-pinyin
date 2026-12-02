@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="color-scheme" content="light">
 <title>咚咚拼音 · ¡Pum Pum Pinyin!</title>
-<meta name="description" content="看拼音、跟節奏敲鼓，練習分辨 b p d t g k · Mira el pinyin y toca el tambor al ritmo: b p d t g k">
+<meta name="description" content="看拼音、跟節奏敲鼓，練習分辨容易搞混的相似音（b/p、j/q、z/zh…） · Mira el pinyin y toca el tambor al ritmo: b/p, j/q, z/zh…">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="每天一分鐘 · Cada día unos minutos">
 <meta property="og:title" content="咚咚拼音 · ¡Pum Pum Pinyin!">
-<meta property="og:description" content="看拼音、跟節奏敲鼓，練習分辨 b p d t g k · Mira el pinyin y toca el tambor al ritmo">
+<meta property="og:description" content="看拼音、跟節奏敲鼓，練習分辨相似音 · Mira el pinyin y toca el tambor al ritmo">
 <meta property="og:url" content="https://wangchiapin.github.io/pum-pum-pinyin/">
 <meta property="og:image" content="https://wangchiapin.github.io/pum-pum-pinyin/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -46,8 +46,9 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .drum.red{background:#e0352b}.drum.red span{color:#a51f18}
 .drum.blue{background:#2478c4}.drum.blue span{color:#12558c}
 .drum.hit{transform:scale(.92);filter:brightness(1.3)}
-#drums.four .drum{--s:min(32vw,15.5vh,130px);border-width:4px}
-@media (min-width:700px){#drums.four{grid-template-columns:repeat(4,1fr)}#drums.four .drum{--s:min(18vw,22vh,160px)}}
+#drums.three{grid-template-columns:repeat(3,1fr)}
+#drums.three .drum{--s:min(29vw,17vh,150px);border-width:4px}
+@media (min-width:700px){#drums.three .drum{--s:min(22vw,22vh,170px)}}
 .screen{position:absolute;left:0;right:0;top:52px;bottom:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:10px 16px;overflow-y:auto;background:rgba(18,16,48,.86)}
 h1{font-size:34px;color:#ffd34d;letter-spacing:2px;text-align:center;line-height:1.2}
 .sub{font-size:17px;color:#fff;text-align:center}
@@ -134,13 +135,16 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 const $ = id => document.getElementById(id);
 /* 唸聲音走「真正的喇叭出口」，不經過靜音鈕的總音量（靜音只關音樂和音效，不關唸出來的字母聲）。要在靜音零件載入之前先拿到。 */
 const REAL_DEST = (() => { try { const d = Object.getOwnPropertyDescriptor((window.BaseAudioContext || window.webkitAudioContext).prototype, 'destination'); return d && d.get; } catch (e) { return null; } })();
-const RED = ['b','d','g'];                       // 不送氣：紅鼓
-const PAIRS = [['b','p'],['d','t'],['g','k']];
-/* 拼音／注音顯示：內部一律用 b p d t g k，只有畫出來的字和電腦鍵盤會依設定換（注音鍵位＝標準注音鍵盤：ㄅ1 ㄆQ ㄉ2 ㄊW ㄍE ㄎD） */
-const ZY = { b:'ㄅ', p:'ㄆ', d:'ㄉ', t:'ㄊ', g:'ㄍ', k:'ㄎ' };
-const ZY_KEY = { Digit1:'b', KeyQ:'p', Digit2:'d', KeyW:'t', KeyE:'g', KeyD:'k' };
+const RED = ['b','d','g','j','z','c','s','x'];   // 紅鼓：不送氣／不捲舌（第一個音）；藍鼓：送氣／捲舌
+/* 拼音／注音顯示：內部一律用 b p d t g k j q x zh ch sh z c s，只有畫出來的字和電腦鍵盤會依設定換（注音鍵位＝標準注音鍵盤：ㄅ1 ㄆQ ㄉ2 ㄊW ㄍE ㄎD） */
+const ZY = { b:'ㄅ', p:'ㄆ', d:'ㄉ', t:'ㄊ', g:'ㄍ', k:'ㄎ', j:'ㄐ', q:'ㄑ', x:'ㄒ', zh:'ㄓ', ch:'ㄔ', sh:'ㄕ', z:'ㄗ', c:'ㄘ', s:'ㄙ' };
+const ZY_KEY = { Digit1:'b', KeyQ:'p', Digit2:'d', KeyW:'t', KeyE:'g', KeyD:'k', KeyR:'j', KeyF:'q', KeyV:'x', Digit5:'zh', KeyT:'ch', KeyG:'sh', KeyY:'z', KeyH:'c', KeyN:'s' };
 const disp = c => prefs.sym === 'zy' ? ZY[c] : c;
-const LEVELS = [{id:'bp', pairs:[0]}, {id:'dt', pairs:[1]}, {id:'gk', pairs:[2]}, {id:'mix', pairs:null}];
+/* 關卡＝只練「外國學生容易搞混的相似音」。letters 的第一個是紅鼓，第二個是藍鼓（s/sh/x 有三面）。 */
+const LEVELS = [{id:'bp', letters:['b','p']}, {id:'dt', letters:['d','t']}, {id:'gk', letters:['g','k']}, {id:'jq', letters:['j','q']},
+  {id:'zzh', letters:['z','zh']}, {id:'cch', letters:['c','ch']}, {id:'sshx', letters:['s','sh','x']}];
+// 電腦拼音版：zh ch sh 都按 h（h 鍵 ＝ 這一關的 zh／ch／sh）；其他音按自己的字母
+const PY_H = { zzh:'zh', cch:'ch', sshx:'sh' };
 /* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），每首的樂器、鼓點、音階、旋律都不一樣，名字也對得上曲風。
    旋律每拍一格：第一個數字＝正拍的音，第二個數字（有的話）＝半拍的音。譜面只會在「旋律真的有出聲」的位置放音符，所以一定踩在節奏上。 */
 const DIFFS = { slow:{travel:2.8, eighth:0}, normal:{travel:2.3, eighth:.55}, fast:{travel:1.8, eighth:.75} };
@@ -174,8 +178,7 @@ const PREF = 'pumpum.prefs';
 const T = {
   title:['咚咚拼音','咚咚拼音','¡Pum Pum Pinyin!','Pum Pum Pinyin!'],
   subtitle:['看拼音，跟著節奏敲鼓','看拼音，跟着节奏敲鼓','Mira el pinyin y toca el tambor al ritmo','Read the pinyin and drum to the beat'],
-  how:['拼音跑到圓圈時敲同一面鼓。紅鼓不送氣，藍鼓送氣。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。红鼓不送气，蓝鼓送气。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. Rojo: sin aire. Azul: con aire. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. Red: no puff of air. Blue: puff of air. On a computer use the keyboard.'],
-  mix:['混合','混合','Mezcla','Mix'],
+  how:['拼音跑到圓圈時敲同一面鼓。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. On a computer use the keyboard.'],
   level:['第 {n} 關','第 {n} 关','Nivel {n}','Level {n}'],
   voice:['唸出聲音','念出声音','Pronunciar la letra','Say the sound'], on:['開','开','Sí','On'], off:['關','关','No','Off'],
   diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
@@ -372,10 +375,6 @@ function say(c) {
 
 /* ───── 出題 ───── */
 const rnd = n => Math.floor(Math.random() * n);
-function pickPairs(level) {
-  if (level.pairs) return level.pairs.slice();
-  const all = [0,1,2]; all.splice(rnd(3), 1); return all;
-}
 /* 前 1/3：bbbb pppp；中段：bbpp bpbp；後段：隨機（普通、快會出現半拍） */
 function buildChart(letters, diff, songIdx) {
   const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), beat = 60 / song.bpm, notes = [], pick = () => letters[rnd(letters.length)];
@@ -405,15 +404,12 @@ const show = id => ['startScreen','pauseScreen','resultScreen'].forEach(s => $(s
 const levelIndex = id => LEVELS.findIndex(l => l.id === id);
 function levelLabel(id) {
   const l = LEVELS[levelIndex(id)];
-  return l.pairs ? PAIRS[l.pairs[0]].map(disp).join(' / ') : both('mix', ' ');
+  return l.letters.map(disp).join(' / ');
 }
-function buildDrums(pairs) {
+function buildDrums(letters) {
   const box = $('drums'); box.innerHTML = '';
-  box.classList.toggle('four', pairs.length > 1);
-  const letters = pairs.map(i => PAIRS[i][0]).concat(pairs.map(i => PAIRS[i][1]));
-  // 窄螢幕 2x2：左紅右藍；寬螢幕一排：紅紅藍藍
-  const wide = window.matchMedia('(min-width:700px)').matches;
-  const order = pairs.length > 1 && !wide ? [0,2,1,3] : letters.map((_, i) => i);
+  box.classList.toggle('three', letters.length > 2);
+  const order = letters.map((_, i) => i);
   order.forEach(i => {
     const c = letters[i], b = document.createElement('button');
     b.className = 'drum ' + (RED.includes(c) ? 'red' : 'blue'); b.dataset.c = c; b.setAttribute('aria-label', disp(c));
@@ -425,15 +421,15 @@ function buildDrums(pairs) {
 }
 function start() {
   audio(); stopMusic();
-  const level = LEVELS[levelIndex(prefs.level)], pairs = pickPairs(level);
-  const letters = pairs.flatMap(i => PAIRS[i]), sp = DIFFS[prefs.diff], song = songOf(prefs.diff, prefs.song);
+  const level = LEVELS[levelIndex(prefs.level)], letters = level.letters.slice();
+  const sp = DIFFS[prefs.diff], song = songOf(prefs.diff, prefs.song);
   const notes = buildChart(letters, prefs.diff, prefs.song);
   beast = pickBeast();
-  G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, pairs, letters, notes, beat: 60 / song.bpm, travel: sp.travel, nextBeat: 0,
+  G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, letters, notes, beat: 60 / song.bpm, travel: sp.travel, nextBeat: 0,
         end: notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
         score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [-9, -9], beast,
         per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
-  state = 'play'; show(null); buildDrums(pairs);
+  state = 'play'; show(null); buildDrums(letters);
   $('pauseBtn').classList.remove('hidden');
   hud();
   try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1)); } catch (e) {}
@@ -499,7 +495,7 @@ function resume() {
 function toMenu() {
   state = 'menu'; stopMusic(); G = null; show('startScreen');
   $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
-  buildDrums(pickPairs(LEVELS[levelIndex(prefs.level)])); hud();
+  buildDrums(LEVELS[levelIndex(prefs.level)].letters); hud();
 }
 function finish() {
   state = 'result'; $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
@@ -537,6 +533,11 @@ function opts(id, list, current, pick) {
   });
 }
 function setShared(k, v) { Settings[k] = v; writeSettings(Settings); if (G) renderResult(); }
+/* 這一關各面鼓對應的電腦按鍵（顯示在說明裡） */
+const keyHint = lv => lv.letters.map(c => {
+  if (prefs.sym === 'zy') { const code = Object.keys(ZY_KEY).find(k => ZY_KEY[k] === c); return ZY[c] + code.replace(/^(Digit|Key)/, ''); }
+  return c + (PY_H[lv.id] === c ? ' = h' : '');
+}).join('　');
 function renderMenu() {
   document.documentElement.lang = Settings.script === 'simp' ? 'zh-Hans' : 'zh-Hant';
   document.querySelectorAll('[data-t]').forEach(el => {
@@ -544,15 +545,15 @@ function renderMenu() {
     if (k === 'title') el.textContent = zhOf(k);
     else if (k === 'subtitle') el.innerHTML = (other('title') ? other('title') + '<br>' : '') + both(k, '<br>');
     else if (k === 'clearTag') el.textContent = both(k, ' ');
-    else if (k === 'how') el.innerHTML = prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') + '<br>⌨ ㄅ1 ㄆQ ㄉ2 ㄊW ㄍE ㄎD' : both(k, '<br>');
+    else if (k === 'how') el.innerHTML = (prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') : both(k, '<br>')) + '<br>⌨ ' + keyHint(LEVELS[levelIndex(prefs.level)]);
     else el.textContent = both(k);
   });
   opts('levelOpts', LEVELS.map((l, i) => [l.id, '<b>' + levelLabel(l.id) + '</b>' + fill(zhOf('level'), { n: i + 1 })]), prefs.level,
-       v => { prefs.level = v; savePrefs(); buildDrums(pickPairs(LEVELS[levelIndex(v)])); hud(); });
+       v => { prefs.level = v; savePrefs(); buildDrums(LEVELS[levelIndex(v)].letters); hud(); });
   opts('diffOpts', Object.keys(DIFFS).map(s => [s, both(s, '<br>')]), prefs.diff, v => { prefs.diff = v; savePrefs(); });
   opts('songOpts', SONGS[prefs.diff].map((sg, i) => [i, '<b>' + sg.name[Settings.script === 'simp' ? 1 : 0] + '</b>' + (Settings.lang === 'zh' ? '' : sg.name[Settings.lang === 'en' ? 3 : 2]) + '<br><small>♩ ' + sg.bpm + '</small>']), prefs.song, v => { prefs.song = v; savePrefs(); });
   opts('voiceOpts', [[true, both('on')], [false, both('off')]], prefs.voice, v => { prefs.voice = v; savePrefs(); });
-  opts('symOpts', [['py','拼音　b p d t g k'], ['zy','注音　ㄅ ㄆ ㄉ ㄊ ㄍ ㄎ']], prefs.sym,
+  opts('symOpts', [['py','拼音　b p j zh…'], ['zy','注音　ㄅ ㄆ ㄐ ㄓ…']], prefs.sym,
        v => { prefs.sym = v; savePrefs(); document.querySelectorAll('.drum').forEach(b => { b.firstChild.textContent = disp(b.dataset.c); b.setAttribute('aria-label', disp(b.dataset.c)); }); hud(); if (G && state === 'result') renderResult(); });
   opts('langOpts', [['es','中文＋Español'], ['en','中文＋English'], ['zh', Settings.script === 'simp' ? '纯中文' : '純中文']], Settings.lang,
        v => { setShared('lang', v); hud(); });
@@ -679,11 +680,13 @@ window.addEventListener('keydown', e => {
   if (prefs.sym === 'zy') { const z = ZY_KEY[e.code]; if (z) { e.preventDefault(); press(z); } return; }   // 注音版：按注音鍵盤的位置（看實體按鍵，輸入法開著也行）
   let c = String(e.key).toLowerCase();                       // 注音／拼音輸入法開著時 key 不是字母，改看實體按鍵
   if (!/^[a-z]$/.test(c)) { const m = /^Key([A-Z])$/.exec(e.code); c = m ? m[1].toLowerCase() : ''; }
-  if (/^[bpdtgk]$/.test(c)) { e.preventDefault(); press(c); }
+  const lv = LEVELS[levelIndex(G && state !== 'menu' ? G.level : prefs.level)];
+  if (c === 'h' && PY_H[lv.id]) c = PY_H[lv.id];
+  if (/^[a-z]+$/.test(c) && lv.letters.includes(c)) { e.preventDefault(); press(c); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
-window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
+window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.letters : LEVELS[levelIndex(prefs.level)].letters));
 
 renderMenu(); toMenu(); loop();
 async function renderSong(diff, idx, beats) {   // 測試／試聽用：不真的播，離線把前幾拍錄成波形
