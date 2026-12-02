@@ -76,45 +76,6 @@ with sync_playwright() as p:
     s = pg.evaluate("__pp.G.score"); pg.keyboard.press('d'); check(pg.evaluate("__pp.G.score")==s, '不在這關的鍵沒作用')
     check(int(txt(pg,'#scoreBox').replace(',',''))==s and s>0, '分數顯示')
 
-    print('== 唸出聲音')
-    SAY = {'b':'波','p':'坡','d':'搭','t':'他','g':'哥','k':'科'}
-    for c, w in SAY.items():
-        pg.evaluate("window.__spoken=[]"); pg.evaluate("c=>{__pp.say(c)}", c)
-        sp = pg.evaluate("__spoken"); check(len(sp)==1 and sp[0]['text']==w and sp[0]['lang']=='zh-TW', f'{c} 唸「{w}」')
-    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn'); pg.click('#levelOpts [data-v=bp]'); pg.click('#startBtn')
-    for rate, val in (('slow',.45),('normal',.65),('fast',.85)):
-        pg.evaluate("r=>{const s=JSON.parse(localStorage['hanziGames.settings']);s.rate=r;localStorage['hanziGames.settings']=JSON.stringify(s)}", rate)
-    ok8 = True
-    for i in range(8):                     # 前 8 顆有 b 也有 p：每次都要唸剛敲的那個字母
-        c = pg.evaluate("__pp.G.notes.find(x=>!x.done).c"); pg.evaluate("window.__spoken=[]"); one(0); sp = pg.evaluate("__spoken")
-        ok8 = ok8 and len(sp)==1 and sp[0]['text']==SAY[c]
-    check(ok8, '敲對（準時）唸的是剛敲的字母（b、p 都測）')
-    pg.evaluate("window.__spoken=[]"); one(.12); sp = pg.evaluate("__spoken")
-    check(len(sp)==1, '敲對（稍晚）也會唸')
-    pg.evaluate("window.__spoken=[]"); one(0, True); check(pg.evaluate("__spoken")==[], '敲錯不唸')
-    pg.evaluate("window.__spoken=[]"); one(-.6); pg.keyboard.press('d'); check(pg.evaluate("__spoken")==[], '沒敲中不唸')
-    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
-    check(pg.get_attribute('#voiceOpts [data-v=true]','aria-pressed')=='true', '唸出聲音預設開')
-    pg.click('#voiceOpts [data-v=false]'); check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).voice")==False, '關閉並記住')
-    pg.click('#startBtn'); pg.evaluate("window.__spoken=[]"); one(0); check(pg.evaluate("__spoken")==[], '關閉後不唸')
-    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn'); pg.reload(); pg.wait_for_timeout(400)
-    check(pg.get_attribute('#voiceOpts [data-v=false]','aria-pressed')=='true', '重開還是關')
-    pg.click('#voiceOpts [data-v=true]'); pg.click('#startBtn'); pg.evaluate("window.__spoken=[]"); one(0); check(len(pg.evaluate("__spoken"))==1, '再打開又會唸')
-    pg.click('#hgMute'); pg.evaluate("window.__spoken=[]"); one(0); check(len(pg.evaluate("__spoken"))==1, '靜音鈕不影響唸出聲音')
-    pg.click('#hgMute')
-    for rate, val in (('slow',.45),('normal',.65),('fast',.85)):
-        pg.evaluate("r=>{const s=JSON.parse(localStorage['hanziGames.settings']);s.rate=r;localStorage['hanziGames.settings']=JSON.stringify(s)}", rate)
-        pg.reload(); pg.wait_for_timeout(300); pg.click('#startBtn'); pg.evaluate("window.__spoken=[]"); one(0)
-        check(pg.evaluate("__spoken[0].rate")==val, f'語速 {rate}＝{val}')
-    pg.reload(); pg.wait_for_timeout(300); pg.click('#startBtn')
-    for name, voices, hint, exp in (('只有粵語', "[{lang:'yue-HK',name:'Y'},{lang:'zh-HK',name:'H'}]", True, None),
-                                    ('粵語＋台灣', "[{lang:'yue-HK',name:'Y'},{lang:'zh-TW',name:'TW'}]", False, 'TW'),
-                                    ('普通話', "[{lang:'cmn-Hans-CN',name:'CMN'}]", False, 'CMN')):
-        b2, pg2, errs2 = fresh(p, wait=2200, extra_init="(()=>{const v=%s;speechSynthesis.getVoices=()=>v;const sp=speechSynthesis.speak;speechSynthesis.speak=u=>{window.__voices=(window.__voices||[]);window.__voices.push(u.voice&&u.voice.name||null);return sp(u)}})()" % voices)
-        check(pg2.is_visible('#hgVoiceHint')==hint, name+' 找不到中文語音提示＝%s'%hint)
-        if exp:
-            pg2.evaluate("__pp.say('b')"); check(pg2.evaluate("__voices")==[exp], name+' 選到 %s（不選粵語）'%exp)
-        b2.close()
     print('== 暫停')
     pg.keyboard.press('Escape'); t = pg.evaluate("__pp.now()"); pg.wait_for_timeout(600)
     check(pg.evaluate("__pp.state")=='paused' and abs(pg.evaluate("__pp.now()")-t)<.01 and pg.is_visible('#pauseScreen'), 'Esc 暫停、時間停住')
@@ -167,6 +128,63 @@ with sync_playwright() as p:
             check(('再加油' in r) and (('Almost' in r)==(lang=='en')) and (('Casi' in r)==(lang=='es')), f'{sc}/{lang} 結算文字')
             pg.click('#menuBtn')
     check(not errs, '沒有錯誤 %s'%errs); b.close()
+
+    print('== 唸出聲音：播你錄的音（敲下去立刻播）')
+    SAY = {'b':'波','p':'坡','d':'搭','t':'他','g':'哥','k':'科'}
+    SPY = """(()=>{window.__plays=[];window.__to=[];
+      const st=AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start=function(){ if(this.buffer&&this.buffer.letter) window.__plays.push(this.buffer.letter); return st.apply(this,arguments) };
+      const cn=AudioNode.prototype.connect; AudioNode.prototype.connect=function(t){ if(this.__voice) window.__to.push(t&&t.constructor&&t.constructor.name); return cn.apply(this,arguments) };})()"""
+    def hit(pg, off=0, wrong=False):
+        c = pg.evaluate("([o])=>{const n=__pp.G.notes.find(x=>!x.done); __pp.G.t0 = performance.now()/1000 - (n.t+o); return n.c}", [off])
+        pg.keyboard.press(('p' if c=='b' else 'b') if wrong else c); return c
+    b, pg, errs = fresh(p, extra_init=SPY)
+    pg.click('#startBtn'); pg.wait_for_timeout(500)
+    check(pg.evaluate("__pp.voiceReady()")=='bdgkpt', '六個錄音都載入了')
+    ok8 = True
+    for i in range(8):                      # 前 8 顆有 b 也有 p：每次都要播剛敲的那個字母
+        pg.evaluate("window.__plays=[]; window.__spoken=[]"); c = hit(pg)
+        ok8 = ok8 and pg.evaluate("__plays")==[c] and pg.evaluate("__spoken")==[]
+    check(ok8, '敲對播的是剛敲的字母（b、p 都測），沒有用語音合成')
+    pg.evaluate("window.__plays=[]"); hit(pg, .12); check(len(pg.evaluate("__plays"))==1, '稍晚也播')
+    pg.evaluate("window.__plays=[]"); hit(pg, 0, True); check(pg.evaluate("__plays")==[] and pg.evaluate("__spoken")==[], '敲錯不播')
+    pg.evaluate("window.__plays=[]"); hit(pg, -.6); pg.keyboard.press('d'); check(pg.evaluate("__plays")==[], '沒敲中、不在這關的鍵不播')
+    pg.evaluate("window.__plays=[]; window.__to=[]"); pg.click('#hgMute')
+    c = hit(pg); check(pg.evaluate("__plays")==[c] and pg.evaluate("__to")==['AudioDestinationNode'], '靜音後還是播，且直接接喇叭、不經靜音的總音量 %s'%pg.evaluate("__to"))
+    pg.click('#hgMute')
+    pg.evaluate("window.__plays=[]"); c = hit(pg); pg.keyboard.press(c); check(pg.evaluate("__plays")[0]==c, '連續敲不出錯')
+    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    check(pg.get_attribute('#voiceOpts [data-v=true]','aria-pressed')=='true', '唸出聲音預設開')
+    pg.click('#voiceOpts [data-v=false]'); check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).voice")==False, '關閉並記住')
+    pg.click('#startBtn'); pg.evaluate("window.__plays=[]; window.__spoken=[]"); hit(pg); check(pg.evaluate("__plays")==[] and pg.evaluate("__spoken")==[], '關閉後完全不唸')
+    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn'); pg.reload(); pg.wait_for_timeout(400)
+    check(pg.get_attribute('#voiceOpts [data-v=false]','aria-pressed')=='true', '重開還是關')
+    pg.click('#voiceOpts [data-v=true]'); pg.click('#startBtn'); pg.wait_for_timeout(400); pg.evaluate("window.__plays=[]"); c = hit(pg)
+    check(pg.evaluate("__plays")==[c], '再打開又會播')
+    check(not errs, '沒有錯誤 %s'%errs); b.close()
+
+    print('== 唸出聲音：錄音載入失敗時改用語音合成（備案）')
+    SAY_RATE = {'slow':.45,'normal':.65,'fast':.85}
+    for rate, val in SAY_RATE.items():
+        b, pg, errs = fresh(p, settings={'v':1,'script':'trad','lang':'es','phon':'pinyin','rate':rate},
+                            extra_init="BaseAudioContext.prototype.decodeAudioData=function(){return Promise.reject(new Error('x'))}")
+        pg.click('#startBtn'); pg.wait_for_timeout(300); check(pg.evaluate("__pp.voiceReady()")=='', f'{rate} 錄音沒載入')
+        pg.evaluate("window.__spoken=[]"); c = hit(pg); sp = pg.evaluate("__spoken")
+        check(len(sp)==1 and sp[0]['text']==SAY[c] and sp[0]['lang']=='zh-TW' and sp[0]['rate']==val, f'{rate} 改唸「{SAY[c]}」速度 {val} %s'%sp)
+        pg.evaluate("window.__spoken=[]"); hit(pg, 0, True); check(pg.evaluate("__spoken")==[], f'{rate} 敲錯不唸')
+        check(not errs, '沒有錯誤 %s'%errs); b.close()
+    for letter, w in SAY.items():
+        b, pg, errs = fresh(p); pg.evaluate("window.__spoken=[]"); pg.evaluate("c=>__pp.say(c)", letter)
+        sp = pg.evaluate("__spoken"); check(len(sp)==1 and sp[0]['text']==w, f'{letter} 備案唸「{w}」'); b.close()
+
+    print('== 找不到中文語音的提示')
+    for name, voices, hint, exp in (('只有粵語', "[{lang:'yue-HK',name:'Y'},{lang:'zh-HK',name:'H'}]", True, None),
+                                    ('粵語＋台灣', "[{lang:'yue-HK',name:'Y'},{lang:'zh-TW',name:'TW'}]", False, 'TW'),
+                                    ('普通話', "[{lang:'cmn-Hans-CN',name:'CMN'}]", False, 'CMN')):
+        b2, pg2, errs2 = fresh(p, wait=2200, extra_init="(()=>{const v=%s;speechSynthesis.getVoices=()=>v;const sp=speechSynthesis.speak;speechSynthesis.speak=u=>{window.__voices=(window.__voices||[]);window.__voices.push(u.voice&&u.voice.name||null);return sp(u)}})()" % voices)
+        check(pg2.is_visible('#hgVoiceHint')==hint, name+' 找不到中文語音提示＝%s'%hint)
+        if exp:
+            pg2.evaluate("__pp.say('b')"); check(pg2.evaluate("__voices")==[exp], name+' 備案選到 %s（不選粵語）'%exp)
+        b2.close()
 
     print('== 靜音')
     b, pg, errs = fresh(p)

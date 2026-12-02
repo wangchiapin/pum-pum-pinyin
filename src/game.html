@@ -118,9 +118,12 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 <script>
 /*@@SETTINGS@@*/
 /*@@SHARE@@*/
+/*@@VOICEDATA@@*/
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+/* 唸聲音走「真正的喇叭出口」，不經過靜音鈕的總音量（靜音只關音樂和音效，不關唸出來的字母聲）。要在靜音零件載入之前先拿到。 */
+const REAL_DEST = (() => { try { const d = Object.getOwnPropertyDescriptor((window.BaseAudioContext || window.webkitAudioContext).prototype, 'destination'); return d && d.get; } catch (e) { return null; } })();
 const RED = ['b','d','g'];                       // 不送氣：紅鼓
 const PAIRS = [['b','p'],['d','t'],['g','k']];
 const LEVELS = [{id:'bp', pairs:[0]}, {id:'dt', pairs:[1]}, {id:'gk', pairs:[2]}, {id:'mix', pairs:null}];
@@ -169,6 +172,7 @@ function audio() {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       noiseBuf = ac.createBuffer(1, ac.sampleRate * .2, ac.sampleRate);
       const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      loadVoices();
     }
     if (ac.state === 'suspended') ac.resume();
   } catch (e) {}
@@ -194,7 +198,29 @@ function noise(dur, vol, hp, when) {
     music.push(s);
   } catch (e) {}
 }
-let music = [];
+let music = [], voiceBuf = {}, curVoice = null;
+/* 錄好的六個聲母音（內嵌在檔案裡）：解碼好放在記憶體，敲下去立刻播，沒有延遲 */
+function loadVoices() {
+  Object.keys(window.VOICE_B64 || {}).forEach(c => {
+    try {
+      const bin = atob(VOICE_B64[c]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const r = ac.decodeAudioData(u.buffer, b => { b.letter = c; voiceBuf[c] = b; }, () => {});
+      if (r && r.catch) r.catch(() => {});
+    } catch (e) {}
+  });
+}
+function voiceOut(c) {
+  if (!prefs.voice) return;
+  const b = voiceBuf[c];
+  if (!b || !ac) { say(c); return; }                       // 錄音還沒準備好或載入失敗：改用語音合成
+  try {
+    const t = ac.currentTime;
+    if (curVoice) { try { curVoice.g.gain.setValueAtTime(curVoice.g.gain.value, t); curVoice.g.gain.linearRampToValueAtTime(0, t + .02); curVoice.s.stop(t + .03); } catch (e) {} }
+    const s = ac.createBufferSource(), g = ac.createGain();
+    g.__voice = true; s.buffer = b; s.connect(g); g.connect(REAL_DEST ? REAL_DEST.call(ac) : ac.destination); s.start(t);
+    curVoice = { s, g };
+  } catch (e) { say(c); }
+}
 const stopMusic = () => { music.forEach(n => { try { n.stop(); } catch (e) {} }); music = []; };
 const drumSound = red => { if (red) { tone(170, 60, .22, .7, 'sine'); noise(.05, .2, 400); } else { tone(520, 300, .1, .35, 'triangle'); noise(.07, .35, 2500); } };
 const MELODY = [0,2,4,7,9,7,4,2, 4,7,9,12,9,7,4,7, 0,4,2,7,4,9,7,4, 2,4,7,4,2,0,-3,0];
@@ -308,7 +334,7 @@ function judge(n, kind) {
     G.score += (kind === 'perfect' ? 300 : 100) + Math.min(G.combo, 50) * 2;
     G.points += kind === 'perfect' ? 1 : .6;
     G.fx.push({ type: 'fly', c: n.c, t: now() });
-    say(n.c);
+    voiceOut(n.c);
     if (G.combo % 10 === 0) G.fx.push({ type: 'boom', t: now(), x: .2 + Math.random() * .6, y: .15 + Math.random() * .25 });
   }
   G.flash = { kind, t: now() };
@@ -514,7 +540,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
 
 renderMenu(); toMenu(); loop();
-window.__pp = { say, get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, SPEEDS };   // 測試用
+window.__pp = { say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, SPEEDS };   // 測試用
 })();
 </script>
 <script>
