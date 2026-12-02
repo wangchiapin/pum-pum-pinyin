@@ -122,6 +122,7 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 /*@@SETTINGS@@*/
 /*@@SHARE@@*/
 /*@@VOICEDATA@@*/
+/*@@IMGDATA@@*/
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -338,9 +339,10 @@ function start() {
   const level = LEVELS[levelIndex(prefs.level)], pairs = pickPairs(level);
   const letters = pairs.flatMap(i => PAIRS[i]), sp = DIFFS[prefs.diff], song = songOf(prefs.diff, prefs.song);
   const notes = buildChart(letters, prefs.diff, prefs.song);
+  beast = pickBeast();
   G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, pairs, letters, notes, beat: 60 / song.bpm, travel: sp.travel, nextBeat: 0,
         end: notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
-        score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [0, 0],
+        score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [-9, -9], beast,
         per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
   state = 'play'; show(null); buildDrums(pairs);
   $('pauseBtn').classList.remove('hidden');
@@ -479,41 +481,36 @@ function firework(x, y, r, color, alpha) {
   for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; line(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, x + Math.cos(a) * r, y + Math.sin(a) * r, color, 3); circle(x + Math.cos(a) * r * 1.25, y + Math.sin(a) * r * 1.25, 2, color); }
   cx.globalAlpha = 1;
 }
-function stall(x, y, w, roof) {
-  box(x, y, w, w * .75, '#3b3578'); box(x + w * .1, y + w * .2, w * .8, w * .3, '#ffcf6b');
-  poly([[x - w * .08, y], [x + w * .5, y - w * .42], [x + w * 1.08, y]], roof);
-  for (let i = 0; i < 5; i++) circle(x + w * (.1 + i * .2), y + 2, w * .1, i % 2 ? '#fff3d8' : roof);
+/* 四聖獸：青龍、朱雀、白虎、玄武（各有 待機／左手敲／右手敲 三張，配各自的季節背景） */
+const BEASTS = ['dragon', 'bird', 'tiger', 'turtle'], HIT_SEC = .17;
+const IMG = {};
+BEASTS.forEach(k => { IMG[k] = {}; ['idle', 'left', 'right', 'bg'].forEach(n => { const im = new Image(); const d = window.IMG_B64 && IMG_B64[k] && IMG_B64[k][n]; if (d) im.src = 'data:image/webp;base64,' + d; IMG[k][n] = im; }); });
+let beast = Math.floor(Math.random() * BEASTS.length);
+function pickBeast() {   // 每次開始換一組，不連續出現同一組（測試可用 window.__forceBeast 指定）
+  if (window.__forceBeast != null) return window.__forceBeast;
+  let b; do b = Math.floor(Math.random() * BEASTS.length); while (b === beast); return b;
 }
+function frameSide() {   // 現在該用哪一張：剛敲過紅鼓＝左手、剛敲過藍鼓＝右手，0.17 秒後回待機
+  if (!G || state === 'menu') return 'idle';
+  const dt = now() - Math.max(G.arm[0], G.arm[1]);
+  return dt >= 0 && dt < HIT_SEC ? (G.arm[0] >= G.arm[1] ? 'left' : 'right') : 'idle';
+}
+const ready = im => im && im.complete && im.naturalWidth > 0;
 function scene(sh, time) {
-  box(0, 0, W, sh, '#1d1b4a');
-  for (let i = 0; i < 34; i++) circle((i * 97.3) % W, (i * 53.7) % (sh * .65), i % 5 ? 1 : 1.8, '#8f8bd0');
-  const cols = ['#ffd34d','#ff7ab0','#6fe0ff'];
-  for (let i = 0; i < 3; i++) { const k = (time * .35 + i / 3) % 1; firework(W * [.17,.82,.55][i], sh * [.38,.32,.27][i], 8 + k * Math.min(48, sh * .18), cols[i], 1 - k); }
-  // 燈籠串
-  const ly = x => 6 + Math.sin(Math.PI * x / W) * Math.min(26, sh * .09);
-  cx.beginPath(); for (let x = 0; x <= W; x += 10) x ? cx.lineTo(x, ly(x)) : cx.moveTo(x, ly(x)); cx.strokeStyle = '#f5d9a0'; cx.lineWidth = 1.5; cx.stroke();
-  const n = Math.max(5, Math.round(W / 90)), r = Math.min(16, sh * .065);
-  for (let i = 0; i < n; i++) { const x = (i + .5) * W / n, y = ly(x) + r * 1.25 + Math.sin(time * 2 + i) * 2;
-    line(x, ly(x), x, y - r, '#f5d9a0', 1); oval(x, y, r, r * 1.12, '#e0352b'); oval(x, y, r * .45, r * 1.12, '#ff6a45'); box(x - r * .5, y - r * 1.28, r, r * .28, '#ffd34d'); box(x - r * .5, y + r, r, r * .28, '#ffd34d'); line(x, y + r * 1.28, x, y + r * 1.75, '#ffd34d', 2); }
-  const sw = Math.min(W * .24, sh * .36, 150);
-  stall(8, sh - sw * .75, sw, '#e0352b'); stall(W - sw - 8, sh - sw * .75, sw, '#2478c4');
-  // 打鼓的小老虎（原創角色）
-  const s = Math.min(sh / 230, W / 300, 1.35), t = G ? now() : -9, beat = G ? G.beat : .8;
-  const bob = Math.abs(Math.sin(Math.PI * (G ? Math.max(0, t) : time) / beat)) * 5;
-  cx.save(); cx.translate(W / 2, sh - 6); cx.scale(s, s);
-  const hy = -112 - bob;
-  poly([[-30,-24],[-22,-80 - bob],[22,-80 - bob],[30,-24]], '#2fa58a'); box(-27, -48, 54, 8, '#ffd34d');
-  circle(-26, hy - 24, 13, '#f2942e'); circle(26, hy - 24, 13, '#f2942e'); circle(-26, hy - 24, 6, '#fff0d6'); circle(26, hy - 24, 6, '#fff0d6');
-  circle(0, hy, 35, '#f2942e'); oval(0, hy + 14, 22, 15, '#fff0d6');
-  poly([[-6,hy-35],[6,hy-35],[0,hy-24]], '#4a2410'); line(-34, hy + 2, -24, hy + 5, '#4a2410', 4); line(34, hy + 2, 24, hy + 5, '#4a2410', 4);
-  box(-34, hy - 20, 68, 8, '#fff'); circle(0, hy - 16, 4, '#e0352b');
-  const happy = G && G.combo >= 5;
-  [-13, 13].forEach(x => { if (happy) { line(x - 5, hy - 1, x, hy - 6, '#222', 3); line(x, hy - 6, x + 5, hy - 1, '#222', 3); } else circle(x, hy - 3, 4, '#222'); });
-  oval(0, hy + 8, 5, 3.5, '#4a2410'); cx.beginPath(); cx.arc(0, hy + 13, 8, .2, Math.PI - .2); cx.strokeStyle = '#4a2410'; cx.lineWidth = 2.5; cx.stroke();
-  [0, 1].forEach(i => { const d = i ? 1 : -1, down = G && t - G.arm[i] >= 0 && t - G.arm[i] < .12;
-    const ex = d * 46, ey = (down ? -36 : -78) - bob; line(d * 20, -66 - bob, ex, ey, '#f2942e', 11); line(ex, ey, ex - d * (down ? 26 : -8), ey + (down ? 10 : -30), '#f5d9a0', 6); });
-  oval(0, -4, 46, 12, '#7a2f14'); box(-46, -28, 92, 24, '#a8461f'); oval(0, -28, 46, 13, '#f8ead0');
-  for (let i = -3; i <= 3; i++) circle(i * 13, -10, 2.5, '#ffd34d');
+  const B = IMG[BEASTS[G ? G.beast : beast]];
+  box(0, 0, W, sh, '#e9efe6');
+  if (ready(B.bg)) {   // 背景：填滿畫面、偏上取景（保留上方的燈籠、楓葉、竹葉）
+    const k = Math.max(W / B.bg.naturalWidth, sh / B.bg.naturalHeight), w = B.bg.naturalWidth * k, h = B.bg.naturalHeight * k;
+    cx.drawImage(B.bg, (W - w) / 2, -(h - sh) * .3, w, h);
+  }
+  const t = G ? now() : -9, beat = G ? G.beat : .8, side = frameSide(), hitting = side !== 'idle', dt = hitting ? t - Math.max(G.arm[0], G.arm[1]) : 0;
+  const im = B[side].complete && B[side].naturalWidth ? B[side] : B.idle;
+  if (!ready(im)) return;
+  const ch = Math.min(sh * .8, 330), cw = ch * im.naturalWidth / im.naturalHeight;
+  const bob = Math.abs(Math.sin(Math.PI * (G ? Math.max(0, t) : time) / beat)) * ch * .025;
+  const k = hitting ? 1 - dt / HIT_SEC : 0, lean = side === 'left' ? -1 : side === 'right' ? 1 : 0;
+  cx.save(); cx.translate(W / 2, sh - 4 - bob); cx.rotate(lean * .07 * k); cx.scale(1 + .04 * k, 1 - .06 * k);
+  cx.drawImage(im, -cw / 2, -ch, cw, ch);
   cx.restore();
 }
 const JUDGE_COLOR = { perfect:'#ffd34d', good:'#7ee0a0', miss:'#b9b6e0' };
@@ -536,7 +533,7 @@ function draw() {
   }
   G.fx = G.fx.filter(f => t - f.t < .6);
   G.fx.forEach(f => { const k = (t - f.t) / .6;
-    if (f.type === 'boom') firework(W * f.x, sh * f.y + 30, 15 + k * 55, '#ffd34d', 1 - k);
+    if (f.type === 'boom') firework(W * f.x, sh * f.y + 30, 15 + k * 55, '#ff9a1f', 1 - k);
     else { cx.globalAlpha = 1 - k; letter(f.c, jx + k * 70, y - k * (laneH + 20), r * (1 - k * .5)); cx.globalAlpha = 1; } });
   if (G.flash && t - G.flash.t < .6 && state !== 'result') {
     const ty = Math.max(30, sh * .45);
@@ -570,7 +567,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
 
 renderMenu(); toMenu(); loop();
-window.__pp = { say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
+window.__pp = { say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
 })();
 </script>
 <script>

@@ -225,6 +225,34 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(400); check(pg.inner_text('#hgMute')=='🔇', '重開還是靜音')
     pg.click('#startBtn'); pg.wait_for_timeout(4000); check(pg.is_visible('#hgMute') and not errs, '遊戲中也有靜音鈕'); b.close()
 
+    print('== 四聖獸與背景')
+    NAMES = ['青龍', '朱雀', '白虎', '玄武']
+    b, pg, errs = fresh(p)
+    check(pg.evaluate("__pp.BEASTS.length")==4 and pg.evaluate("Object.values(__pp.IMG).every(o=>Object.values(o).length==4&&Object.values(o).every(i=>i.complete&&i.naturalWidth>0))"), '4 組 × (待機、左手、右手、背景) 16 張圖都載入')
+    check(pg.evaluate("__pp.frameSide()")=='idle', '還沒開始＝待機'); b.close()
+    for i, nm in enumerate(NAMES):
+        b, pg, errs = fresh(p, extra_init="window.__forceBeast=%d" % i)
+        pg.click('#startBtn'); pg.wait_for_timeout(300)
+        check(pg.evaluate("__pp.G.beast")==i and pg.evaluate("__pp.beast")==i, f'{nm}：這局用第 {i+1} 組')
+        pg.evaluate("__pp.G.t0 = performance.now()/1000 - 3"); pg.wait_for_timeout(150)
+        check(pg.evaluate("__pp.frameSide()")=='idle', f'{nm}：沒敲鼓時待機')
+        px = pg.evaluate("(()=>{const c=document.getElementById('stage'),x=c.getContext('2d'),d=x.getImageData(4,4,1,1).data;const m=x.getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data;return [[d[0],d[1],d[2]],[m[0],m[1],m[2]]]})()")
+        check(px[0] != [233,239,230], f'{nm}：背景有畫出來 {px[0]}')
+        pg.keyboard.press(pg.evaluate("__pp.G.letters.find(c=>'bdg'.includes(c))")); check(pg.evaluate("__pp.frameSide()")=='left', f'{nm}：敲紅鼓（左）＝左手敲下')
+        pg.keyboard.press(pg.evaluate("__pp.G.letters.find(c=>'ptk'.includes(c))")); check(pg.evaluate("__pp.frameSide()")=='right', f'{nm}：敲藍鼓（右）＝右手敲下')
+        pg.wait_for_timeout(300); check(pg.evaluate("__pp.frameSide()")=='idle', f'{nm}：0.3 秒後回到待機')
+        pg.keyboard.press(pg.evaluate("__pp.G.letters.find(c=>'bdg'.includes(c))")); pg.click('#pauseBtn')
+        pg.wait_for_timeout(300); check(not errs, f'{nm}：沒有程式錯誤'); b.close()
+    b, pg, errs = fresh(p)
+    seen, prev, repeat = set(), pg.evaluate("__pp.beast"), 0
+    for k in range(24):
+        pg.click('#startBtn'); cur = pg.evaluate("__pp.G.beast"); seen.add(cur); repeat += (cur == prev); prev = cur
+        pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    check(seen == {0,1,2,3}, f'隨機：24 局四組都出現過 {sorted(seen)}')
+    check(repeat == 0, '隨機：不會連續兩局同一組')
+    pg.click('#startBtn'); b0 = pg.evaluate("__pp.G.beast"); skip(pg)
+    check(pg.evaluate("__pp.state")=='result' and pg.evaluate("__pp.G.beast")==b0 and pg.evaluate("__pp.frameSide()")=='idle', '結算畫面還是同一組、待機'); b.close()
+
     print('== 版面')
     for w,h in ((320,568),(360,620),(390,750),(768,1000),(1280,720),(844,390)):
         b, pg, errs = fresh(p, width=w, height=h, wait=400)

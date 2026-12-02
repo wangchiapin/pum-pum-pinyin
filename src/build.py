@@ -10,9 +10,10 @@ plays = part('plays.js').replace("'REPLACE_GAME_ID'", "'pumpum'")
 mute = part('mute.js').replace('__GAME__', 'pumpum').replace('__POS__', 'left:10px;bottom:10px').replace('__MOUNT__', '#muteAnchor')
 import base64, json
 voice = {c: base64.b64encode(open(os.path.join(root, 'src', 'audio', c + '.wav'), 'rb').read()).decode() for c in 'bpdtgk'}
-for key, val in (('SETTINGS', part('settings.js')), ('SHARE', part('share.js')), ('VOICEHINT', part('voicehint.js')), ('VOICEDATA', None), ('MUTE', mute), ('PLAYS', plays)):
+imgs = {k: {n: base64.b64encode(open(os.path.join(root, 'src', 'img', k + '_' + n + '.webp'), 'rb').read()).decode() for n in ('idle', 'left', 'right', 'bg')} for k in ('dragon', 'bird', 'tiger', 'turtle')}
+for key, val in (('SETTINGS', part('settings.js')), ('SHARE', part('share.js')), ('VOICEHINT', part('voicehint.js')), ('VOICEDATA', None), ('IMGDATA', None), ('MUTE', mute), ('PLAYS', plays)):
     mark = '/*@@%s@@*/' % key
     assert mark in html, mark
-    html = html.replace(mark, ('window.VOICE_B64 = ' + json.dumps(voice) + ';') if key == 'VOICEDATA' else val.rstrip())
+    html = html.replace(mark, ('window.VOICE_B64 = ' + json.dumps(voice) + ';') if key == 'VOICEDATA' else ('window.IMG_B64 = ' + json.dumps(imgs) + ';') if key == 'IMGDATA' else val.rstrip())
 open(os.path.join(root, 'index.html'), 'w', encoding='utf-8').write(html)
 print('index.html', len(html))
