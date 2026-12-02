@@ -29,7 +29,11 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 #lvName{font-size:15px;font-weight:700;white-space:nowrap}
 #scoreBox{margin-left:auto;color:#ffd34d;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .icon{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#fff;color:#222;font-size:17px;font-weight:700}
-#gaugeRow{flex:0 0 auto;padding:6px 12px;background:#121030}
+#gaugeRow{flex:0 0 auto;padding:5px 12px 6px;background:#121030}
+#songBar{display:flex;align-items:center;gap:6px;margin-bottom:5px;color:#9fd0ff;font-size:11px;line-height:1}
+#songTrack{flex:1;height:6px;border-radius:3px;background:#2a2860;overflow:hidden}
+#songFill{height:100%;width:0;background:#6ec3ff}
+#gaugeTag{position:absolute;left:70%;top:0;transform:translateX(-100%);padding-right:6px;font-size:10px;line-height:14px;font-weight:700;color:#fff;text-shadow:0 0 3px #000;white-space:nowrap}
 #gauge{height:14px;border-radius:7px;background:#3d3a75;position:relative;overflow:hidden}
 #gaugeFill{height:100%;width:0;background:#ffb02e}
 #gaugeFill.pass{background:#ff5a3c}
@@ -77,7 +81,7 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
     <span id="lvName"></span>
     <span id="scoreBox"></span>
   </div>
-  <div id="gaugeRow"><div id="gauge"><div id="gaugeFill"></div><div id="gaugeMark"></div></div></div>
+  <div id="gaugeRow"><div id="songBar"><span>♪</span><div id="songTrack"><div id="songFill"></div></div></div><div id="gauge"><div id="gaugeFill"></div><div id="gaugeMark"></div><span id="gaugeTag" data-t="clearTag"></span></div></div>
   <div id="stageWrap"><canvas id="stage"></canvas></div>
   <div id="drums"></div>
   <div id="count" class="hidden"></div>
@@ -237,7 +241,7 @@ const T = {
   diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
   slow:['簡單','简单','Fácil','Easy'], normal:['普通','普通','Normal','Normal'], fast:['困難','困难','Difícil','Hard'],
   language:['語言','语言','Idioma','Language'],
-  symbol:['顯示','显示','Mostrar','Show'],
+  symbol:['顯示','显示','Mostrar','Show'], clearTag:['過關','过关','Meta','Goal'],
   start:['開始','开始','Empezar','Start'],
   paused:['暫停','暂停','Pausa','Paused'], resume:['繼續','继续','Continuar','Resume'], restart:['重新開始','重新开始','Reiniciar','Restart'],
   menu:['主選單','主选单','Menú principal','Main menu'], again:['再玩一次','再玩一次','Jugar otra vez','Play again'],
@@ -422,7 +426,9 @@ function start() {
   try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1)); } catch (e) {}
 }
 function gaugeValue() { return G ? Math.min(1, G.points / (G.notes.length * .85)) : 0; }
+function songBar() { $('songFill').style.width = (G && state !== 'menu' ? Math.max(0, Math.min(1, now() / G.end)) * 100 : 0).toFixed(1) + '%'; }   // 歌曲進度：時間到了才會滿，跟過關條（魂條）分開
 function hud() {
+  songBar();
   const id = G && state !== 'menu' ? G.level : prefs.level;
   $('lvName').textContent = fill(zhOf('level'), { n: levelIndex(id) + 1 }) + '　' + levelLabel(id);
   $('scoreBox').textContent = G && state !== 'menu' ? G.score.toLocaleString('en-US') : '';
@@ -438,7 +444,7 @@ function judge(n, kind) {
     G.points += kind === 'perfect' ? 1 : .6;
     G.fx.push({ type: 'fly', c: n.c, t: now() });
     voiceOut(n.c);
-    if (G.combo % 10 === 0) G.fx.push({ type: 'boom', t: now(), x: .2 + Math.random() * .6, y: .15 + Math.random() * .25 });
+    if (G.combo % 20 === 0) BOOM_COLORS.forEach((col, i) => G.fx.push({ type: 'boom', t: now() + i * .12, dur: .9, color: col, x: .12 + Math.random() * .76, y: .1 + Math.random() * .35 }));   // 每 20 連擊：五朵不同顏色的大煙火，一朵接一朵
   }
   G.flash = { kind, t: now() };
   hud();
@@ -459,7 +465,7 @@ function outLatency() { try { return ac ? Math.min(.35, Math.max(0, (ac.outputLa
 function update() {
   const t = now(), lat = outLatency();
   const c = $('count');
-  c.classList.toggle('hidden', !(state === 'play' && t < -.0001));
+  c.classList.toggle('hidden', !(state === 'play' && t < -.0001)); songBar();
   if (t < 0) c.textContent = Math.min(3, Math.ceil(-t));
   while (G.nextBeat * G.beat < t + .25 + lat && G.nextBeat * G.beat < G.end - 1) {
     const d = G.nextBeat * G.beat - t - lat; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat, G.song, G.diff);
@@ -524,6 +530,7 @@ function renderMenu() {
     const k = el.dataset.t;
     if (k === 'title') el.textContent = zhOf(k);
     else if (k === 'subtitle') el.innerHTML = (other('title') ? other('title') + '<br>' : '') + both(k, '<br>');
+    else if (k === 'clearTag') el.textContent = both(k, ' ');
     else if (k === 'how') el.innerHTML = prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') + '<br>⌨ ㄅ1 ㄆQ ㄉ2 ㄊW ㄍE ㄎD' : both(k, '<br>');
     else el.textContent = both(k);
   });
@@ -552,9 +559,12 @@ const oval = (x, y, a, b, f) => { cx.beginPath(); cx.ellipse(x, y, a, b, 0, 0, 7
 const box = (x, y, w, h, f) => { cx.fillStyle = f; cx.fillRect(x, y, w, h); };
 function poly(pts, f) { cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); cx.fillStyle = f; cx.fill(); }
 function line(x1, y1, x2, y2, c, w) { cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.strokeStyle = c; cx.lineWidth = w; cx.lineCap = 'round'; cx.stroke(); }
+const BOOM_COLORS = ['#ff5a3c', '#ffd34d', '#7ee0a0', '#6ec3ff', '#ff8fd8'];
 function firework(x, y, r, color, alpha) {
   cx.globalAlpha = alpha;
-  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; line(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, x + Math.cos(a) * r, y + Math.sin(a) * r, color, 3); circle(x + Math.cos(a) * r * 1.25, y + Math.sin(a) * r * 1.25, 2, color); }
+  const n = 16, w = Math.max(3, r * .05);
+  for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n; line(x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5, x + Math.cos(a) * r, y + Math.sin(a) * r, color, w); circle(x + Math.cos(a) * r * 1.22, y + Math.sin(a) * r * 1.22, Math.max(2, r * .045), color); circle(x + Math.cos(a + Math.PI / n) * r * .8, y + Math.sin(a + Math.PI / n) * r * .8, Math.max(1.5, r * .03), '#fff'); }
+  circle(x, y, Math.max(3, r * .08), '#fff');
   cx.globalAlpha = 1;
 }
 /* 四聖獸：青龍、朱雀、白虎、玄武（各有 待機／左手敲／右手敲 三張，配各自的季節背景） */
@@ -626,9 +636,9 @@ function draw() {
     if (x > W + r || x < -r) continue;
     cx.globalAlpha = n.done === 'miss' ? .35 : 1; letter(n.c, x, y, r); cx.globalAlpha = 1;
   }
-  G.fx = G.fx.filter(f => t - f.t < .6);
-  G.fx.forEach(f => { const k = (t - f.t) / .6;
-    if (f.type === 'boom') firework(W * f.x, sh * f.y + 30, 15 + k * 55, '#ff9a1f', 1 - k);
+  G.fx = G.fx.filter(f => t - f.t < (f.dur || .6));
+  G.fx.forEach(f => { const k = (t - f.t) / (f.dur || .6); if (k < 0) return;
+    if (f.type === 'boom') firework(W * f.x, sh * f.y + 30, (20 + k * 80) * Math.min(1.3, Math.max(.8, W / 390)), f.color || '#ff9a1f', 1 - k * k);
     else { cx.globalAlpha = 1 - k; letter(f.c, jx + k * 70, y - k * (laneH + 20), r * (1 - k * .5)); cx.globalAlpha = 1; } });
   if (G.flash && t - G.flash.t < .6 && state !== 'result') {
     const ty = Math.max(30, sh * .45);

@@ -311,6 +311,39 @@ with sync_playwright() as p:
     check(reds > 8, f'角色前面有一面紅色的鼓（鼓身紅色像素 {reds}）')
     check(not errs, '沒有程式錯誤 %s' % errs); b.close()
 
+
+    print('== 歌曲進度條、過關條標示、20 連擊煙火')
+    b, pg, errs = fresh(p)
+    w = lambda: float(pg.evaluate("document.getElementById('songFill').style.width").rstrip('%'))
+    check(w() == 0 and pg.is_visible('#songBar') and pg.is_visible('#gaugeTag') and '過關' in txt(pg, '#gaugeTag'), '選單：有歌曲進度條（空的）、過關條上有「過關」標示')
+    pg.click('#startBtn'); pg.wait_for_timeout(300)
+    check(w() == 0, '倒數時歌曲進度是 0')
+    pg.evaluate("__pp.G.t0 = performance.now()/1000 - __pp.G.end / 2"); pg.wait_for_timeout(150)
+    check(45 <= w() <= 56, '過一半時間，歌曲進度約一半 %s' % w())
+    check(float(pg.evaluate("document.getElementById('gaugeFill').style.width").rstrip('%')) < 10, '過關條（魂條）跟歌曲進度分開：沒敲到就不會跟著長')
+    pg.evaluate("__pp.G.t0 = performance.now()/1000 - __pp.G.end + .05"); pg.wait_for_timeout(300)
+    check(__import__('math').isclose(w(), 100, abs_tol=.5), '歌曲播完＝進度條滿格（結束時）%s' % w())
+    pg.click('#againBtn'); pg.wait_for_timeout(200); check(w() == 0, '再玩一次：歌曲進度歸零')
+    def hit_with_combo(c0):
+        return pg.evaluate("""c0 => { const G = __pp.G, n = G.notes.find(x => !x.done); G.t0 = performance.now()/1000 - n.t; G.combo = c0; G.fx = [];
+          __pp.press(n.c); return { combo: G.combo, booms: G.fx.filter(f => f.type === 'boom').map(f => f.color) }; }""", c0)
+    r10 = hit_with_combo(9); check(r10['combo'] == 10 and r10['booms'] == [], '10 連擊：不再放煙火')
+    r19 = hit_with_combo(19); check(r19['combo'] == 20 and len(r19['booms']) == 5 and len(set(r19['booms'])) == 5, '20 連擊：放 5 朵不同顏色的煙火 %s' % r19['booms'])
+    r39 = hit_with_combo(39); check(r39['combo'] == 40 and len(r39['booms']) == 5, '40 連擊：再放一次')
+    r5 = hit_with_combo(4); check(r5['booms'] == [], '5 連擊：沒有煙火')
+    pg.evaluate("(()=>{const G=__pp.G; G.combo=19; G.fx=[]; const n=G.notes.find(x=>!x.done); G.t0=performance.now()/1000-n.t; __pp.press(n.c)})()"); pg.wait_for_timeout(500)
+    from PIL import Image; import io
+    im = Image.open(io.BytesIO(pg.screenshot())).convert('RGB'); cols = set()
+    for x in range(0, im.size[0], 3):
+        for y in range(90, 400, 3):
+            r_, g_, b_ = im.getpixel((x, y))
+            if r_ > 235 and 60 < g_ < 110 and b_ < 90: cols.add('red')
+            if r_ > 235 and g_ > 190 and b_ < 110: cols.add('yellow')
+            if g_ > 210 and r_ < 150 and 140 < b_ < 190: cols.add('green')
+            if b_ > 235 and r_ < 140 and g_ > 170: cols.add('blue')
+    check(len(cols) >= 3, f'20 連擊時畫面上真的出現多種顏色的煙火 {sorted(cols)}')
+    check(not errs, '沒有程式錯誤 %s' % errs); b.close()
+
     print('== 版面')
     for w,h in ((320,568),(360,620),(390,750),(768,1000),(1280,720),(844,390)):
         b, pg, errs = fresh(p, width=w, height=h, wait=400)
