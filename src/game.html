@@ -53,6 +53,7 @@ h1{font-size:34px;color:#ffd34d;letter-spacing:2px;text-align:center;line-height
 .label{font-size:12px;color:#cfccf2;width:100%;max-width:420px;margin-bottom:-5px}
 .opt{border:2px solid #6c68b4;border-radius:12px;padding:7px 4px;font-size:14px;line-height:1.25;background:#27245e}
 .opt b{display:block;font-size:19px}
+.opt small{font-size:11px;opacity:.75}
 .opt[aria-pressed="true"]{border-color:#ffd34d;background:#a82b24}
 .main{background:#ffd34d;color:#3a1a00;border-radius:28px;padding:12px 24px;font-size:19px;font-weight:700;min-width:240px}
 .ghost{border:2px solid #fff;border-radius:28px;padding:9px 24px;font-size:16px;min-width:240px}
@@ -86,8 +87,10 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
     <div class="sub" data-t="subtitle"></div>
     <div class="note" data-t="how"></div>
     <div class="group g2" id="levelOpts"></div>
-    <div class="label" data-t="speed"></div>
-    <div class="group g3" id="speedOpts"></div>
+    <div class="label" data-t="diff"></div>
+    <div class="group g3" id="diffOpts"></div>
+    <div class="label" data-t="song"></div>
+    <div class="group g3" id="songOpts"></div>
     <div class="label" data-t="voice"></div>
     <div class="group g2" id="voiceOpts"></div>
     <div class="label" data-t="language"></div>
@@ -127,7 +130,29 @@ const REAL_DEST = (() => { try { const d = Object.getOwnPropertyDescriptor((wind
 const RED = ['b','d','g'];                       // 不送氣：紅鼓
 const PAIRS = [['b','p'],['d','t'],['g','k']];
 const LEVELS = [{id:'bp', pairs:[0]}, {id:'dt', pairs:[1]}, {id:'gk', pairs:[2]}, {id:'mix', pairs:null}];
-const SPEEDS = { slow:{bpm:70, travel:2.8, eighth:0}, normal:{bpm:92, travel:2.3, eighth:.2}, fast:{bpm:116, travel:1.8, eighth:.35} };
+/* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），拍子、旋律、鼓點都不同。
+   旋律每拍一格：第一個數字＝正拍的音，第二個數字（有的話）＝半拍的音。譜面只會在「旋律真的有出聲」的位置放音符，所以一定踩在節奏上。 */
+const DIFFS = { slow:{travel:2.8, eighth:0}, normal:{travel:2.3, eighth:.55}, fast:{travel:1.8, eighth:.75} };
+const MAJ = [0,2,4,7,9,12,14,16,19,21], MIN = [0,3,5,7,10,12,15,17,19,22];
+const M = s => s.split(' ');
+const SONGS = {
+  slow: [
+    { id:'s1', bpm:70, root:392,    scale:MAJ, bass:[0,-5,-3,-5], mel:M('0 2 4 2 0 2 45 7 7 5 4 2 4 2 02 0'), name:['廟會出發','庙会出发','Rumbo al templo','Off to the temple'] },
+    { id:'s2', bpm:74, root:440,    scale:MAJ, bass:[0,-3,-5,-5], mel:M('0 4 2 4 7 4 2 0 5 4 2 4 5 7 4 0'), name:['紅燈籠','红灯笼','Faroles rojos','Red lanterns'] },
+    { id:'s3', bpm:78, root:349.23, scale:MAJ, bass:[0,-5,0,-5], mel:M('2 4 7 4 2 0 2 4 4 7 9 7 4 2 4 0'), name:['夜市散步','夜市散步','Paseo por el mercado','Night market stroll'] }
+  ],
+  normal: [
+    { id:'n1', bpm:92,  root:392,    scale:MAJ, bass:[0,-5,-3,-5], mel:M('0 24 4 45 7 54 2 02 4 47 9 79 7 54 2 04'), name:['舞龍舞獅','舞龙舞狮','Danza del dragón','Dragon dance'] },
+    { id:'n2', bpm:96,  root:440,    scale:MAJ, bass:[0,-3,-5,0],  mel:M('4 24 0 02 4 45 7 4 9 79 7 54 4 24 2 0'), name:['花燈遊行','花灯游行','Desfile de luces','Lantern parade'] },
+    { id:'n3', bpm:100, root:466.16, scale:MAJ, bass:[0,-5,-3,-5], mel:M('0 04 4 47 7 75 4 24 0 04 4 45 7 79 9 7'), name:['鑼鼓喧天','锣鼓喧天','Gongs y tambores','Gongs and drums'] }
+  ],
+  fast: [
+    { id:'f1', bpm:112, root:440,    scale:MIN, bass:[0,-4,-2,-4], mel:M('02 23 35 54 47 75 52 20 03 35 57 79 97 75 53 30'), name:['煙火大會','烟火大会','Fuegos artificiales','Fireworks night'] },
+    { id:'f2', bpm:120, root:392,    scale:MIN, bass:[0,-2,-4,-2], mel:M('04 43 35 57 75 53 30 02 04 45 57 79 97 75 53 32'), name:['獅子衝衝衝','狮子冲冲冲','¡Leones al ataque!','Charge of the lions'] },
+    { id:'f3', bpm:128, root:493.88, scale:MAJ, bass:[0,-5,-3,-5], mel:M('00 24 47 75 59 97 75 52 24 47 79 97 75 54 42 20'), name:['祭典狂歡','祭典狂欢','Gran carnaval','Festival frenzy'] }
+  ]
+};
+const songOf = (d, i) => SONGS[d][i] || SONGS[d][0];
 const LENGTH = 60, PERFECT = .08, GOOD = .17, PASS = .7;
 const GAME_URL = 'https://wangchiapin.github.io/pum-pum-pinyin/?ref=share';
 const PREF = 'pumpum.prefs';
@@ -140,8 +165,8 @@ const T = {
   mix:['混合','混合','Mezcla','Mix'],
   level:['第 {n} 關','第 {n} 关','Nivel {n}','Level {n}'],
   voice:['唸出聲音','念出声音','Pronunciar la letra','Say the sound'], on:['開','开','Sí','On'], off:['關','关','No','Off'],
-  speed:['速度','速度','Velocidad','Speed'],
-  slow:['慢','慢','Lento','Slow'], normal:['普通','普通','Normal','Normal'], fast:['快','快','Rápido','Fast'],
+  diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
+  slow:['簡單','简单','Fácil','Easy'], normal:['普通','普通','Normal','Normal'], fast:['困難','困难','Difícil','Hard'],
   language:['語言','语言','Idioma','Language'],
   start:['開始','开始','Empezar','Start'],
   paused:['暫停','暂停','Pausa','Paused'], resume:['繼續','继续','Continuar','Resume'], restart:['重新開始','重新开始','Reiniciar','Restart'],
@@ -160,8 +185,8 @@ const other = k => Settings.lang === 'zh' ? '' : T[k][Settings.lang === 'en' ? 3
 function both(k, sep) { const z = zhOf(k), o = other(k); return o && o !== z ? z + (sep || ' · ') + o : z; }
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 
-let prefs = { level:'bp', speed:'normal', voice:true };
-try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (LEVELS.some(l => l.id === p.level)) prefs.level = p.level; if (SPEEDS[p.speed]) prefs.speed = p.speed; if (typeof p.voice === 'boolean') prefs.voice = p.voice; } catch (e) {}
+let prefs = { level:'bp', diff:'normal', song:0, voice:true };
+try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (LEVELS.some(l => l.id === p.level)) prefs.level = p.level; const d0 = DIFFS[p.diff] ? p.diff : DIFFS[p.speed] ? p.speed : null; if (d0) prefs.diff = d0; if (Number.isInteger(p.song) && p.song >= 0 && p.song < 3) prefs.song = p.song; if (typeof p.voice === 'boolean') prefs.voice = p.voice; } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
 
 /* ───── 聲音（全部用程式產生） ───── */
@@ -223,15 +248,18 @@ function voiceOut(c) {
 }
 const stopMusic = () => { music.forEach(n => { try { n.stop(); } catch (e) {} }); music = []; };
 const drumSound = red => { if (red) { tone(170, 60, .22, .7, 'sine'); noise(.05, .2, 400); } else { tone(520, 300, .1, .35, 'triangle'); noise(.07, .35, 2500); } };
-const MELODY = [0,2,4,7,9,7,4,2, 4,7,9,12,9,7,4,7, 0,4,2,7,4,9,7,4, 2,4,7,4,2,0,-3,0];
-function playBeat(i, delay, beat) {
+/* 一拍的音樂：鼓、低音、旋律都從這首歌的資料來，譜面也用同一份資料，所以敲的點就是你聽到的拍子 */
+function playBeat(i, delay, beat, song, diff) {
   if (music.length > 80) music = music.slice(-60);
-  tone(95, 55, .18, i % 4 === 0 ? .32 : .16, 'sine', delay);
-  noise(.03, .09, 5000, delay + beat / 2);
-  if (i % 4 === 3) { tone(900, 700, .05, .1, 'square', delay + beat * .75); }
-  const f = n => 523.25 * Math.pow(2, n / 12);
-  tone(f(MELODY[(i * 2) % 32]), f(MELODY[(i * 2) % 32]), beat * .42, .07, 'triangle', delay);
-  tone(f(MELODY[(i * 2 + 1) % 32]), f(MELODY[(i * 2 + 1) % 32]), beat * .42, .05, 'triangle', delay + beat / 2);
+  const tok = song.mel[i % 16], f = n => song.root * Math.pow(2, n / 12), sc = song.scale;
+  tone(95, 55, .18, i % 4 === 0 ? .32 : i % 2 === 0 ? .2 : .1, 'sine', delay);                 // 大鼓
+  if (diff !== 'slow' && i % 2 === 1) noise(.08, .16, 1500, delay);                               // 2、4 拍小鼓
+  noise(.03, .09, 5000, delay + beat / 2);                                                         // 半拍沙沙
+  if (diff === 'fast') noise(.03, .07, 6500, delay);
+  if (i % 4 === 3) tone(900, 700, .05, .1, 'square', delay + beat * .75);
+  if (i % 2 === 0) { const bn = song.bass[Math.floor(i / 4) % 4]; tone(f(bn - 12), f(bn - 12), beat * .9, .12, 'sine', delay); }
+  tone(f(sc[+tok[0]]), f(sc[+tok[0]]), beat * .42, .07, 'triangle', delay);
+  if (tok.length > 1) tone(f(sc[+tok[1]]), f(sc[+tok[1]]), beat * .38, .05, 'triangle', delay + beat / 2);
 }
 
 /* ───── 唸出聲音（瀏覽器語音，只選台灣／普通話；每個聲母用第一聲的字代替，送氣與不送氣成對） ───── */
@@ -260,8 +288,8 @@ function pickPairs(level) {
   const all = [0,1,2]; all.splice(rnd(3), 1); return all;
 }
 /* 前 1/3：bbbb pppp；中段：bbpp bpbp；後段：隨機（普通、快會出現半拍） */
-function buildChart(letters, speed) {
-  const sp = SPEEDS[speed], beat = 60 / sp.bpm, notes = [], pick = () => letters[rnd(letters.length)];
+function buildChart(letters, diff, songIdx) {
+  const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), beat = 60 / song.bpm, notes = [], pick = () => letters[rnd(letters.length)];
   const two = () => { const a = pick(); let b = pick(); while (b === a) b = pick(); return [a, b]; };
   let t = 0, bar = 0;
   while (t + beat * 4 <= LENGTH) {
@@ -271,7 +299,8 @@ function buildChart(letters, speed) {
     else { seq = [pick(), pick(), pick(), pick()]; if (!seq.some(c => c !== seq[0])) seq[1 + rnd(3)] = two().find(c => c !== seq[0]); }
     seq.forEach((c, i) => {
       notes.push({ c, t: t + i * beat, done: null });
-      if (part >= 2/3 && i < 3 && Math.random() < sp.eighth) notes.push({ c: pick(), t: t + (i + .5) * beat, done: null });
+      if (part >= 2/3 && i < 3 && song.mel[Math.round((t + i * beat) / beat) % 16].length > 1 && Math.random() < sp.eighth)   // 半拍音符只放在旋律有半拍音的地方
+        notes.push({ c: pick(), t: t + (i + .5) * beat, done: null });
     });
     t += beat * (part < 2/3 ? 5 : 4); bar++;       // 前段每組後空一拍
   }
@@ -307,16 +336,16 @@ function buildDrums(pairs) {
 function start() {
   audio(); stopMusic();
   const level = LEVELS[levelIndex(prefs.level)], pairs = pickPairs(level);
-  const letters = pairs.flatMap(i => PAIRS[i]), sp = SPEEDS[prefs.speed];
-  const notes = buildChart(letters, prefs.speed);
-  G = { level: level.id, speed: prefs.speed, pairs, letters, notes, beat: 60 / sp.bpm, travel: sp.travel, nextBeat: 0,
+  const letters = pairs.flatMap(i => PAIRS[i]), sp = DIFFS[prefs.diff], song = songOf(prefs.diff, prefs.song);
+  const notes = buildChart(letters, prefs.diff, prefs.song);
+  G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, pairs, letters, notes, beat: 60 / song.bpm, travel: sp.travel, nextBeat: 0,
         end: notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
         score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [0, 0],
         per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
   state = 'play'; show(null); buildDrums(pairs);
   $('pauseBtn').classList.remove('hidden');
   hud();
-  try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.speed); } catch (e) {}
+  try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1)); } catch (e) {}
 }
 function gaugeValue() { return G ? Math.min(1, G.points / (G.notes.length * .85)) : 0; }
 function hud() {
@@ -357,7 +386,7 @@ function update() {
   c.classList.toggle('hidden', !(state === 'play' && t < -.0001));
   if (t < 0) c.textContent = Math.min(3, Math.ceil(-t));
   while (G.nextBeat * G.beat < t + .25 && G.nextBeat * G.beat < G.end - 1) {
-    const d = G.nextBeat * G.beat - t; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat);
+    const d = G.nextBeat * G.beat - t; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat, G.song, G.diff);
     G.nextBeat++;
   }
   G.notes.forEach(n => { if (!n.done && t - n.t > GOOD) judge(n, 'miss'); });
@@ -424,7 +453,8 @@ function renderMenu() {
   });
   opts('levelOpts', LEVELS.map((l, i) => [l.id, '<b>' + levelLabel(l.id) + '</b>' + fill(zhOf('level'), { n: i + 1 })]), prefs.level,
        v => { prefs.level = v; savePrefs(); buildDrums(pickPairs(LEVELS[levelIndex(v)])); hud(); });
-  opts('speedOpts', Object.keys(SPEEDS).map(s => [s, both(s, '<br>')]), prefs.speed, v => { prefs.speed = v; savePrefs(); });
+  opts('diffOpts', Object.keys(DIFFS).map(s => [s, both(s, '<br>')]), prefs.diff, v => { prefs.diff = v; savePrefs(); });
+  opts('songOpts', SONGS[prefs.diff].map((sg, i) => [i, '<b>' + sg.name[Settings.script === 'simp' ? 1 : 0] + '</b>' + (Settings.lang === 'zh' ? '' : sg.name[Settings.lang === 'en' ? 3 : 2]) + '<br><small>♩ ' + sg.bpm + '</small>']), prefs.song, v => { prefs.song = v; savePrefs(); });
   opts('voiceOpts', [[true, both('on')], [false, both('off')]], prefs.voice, v => { prefs.voice = v; savePrefs(); });
   opts('langOpts', [['es','中文＋Español'], ['en','中文＋English'], ['zh', Settings.script === 'simp' ? '纯中文' : '純中文']], Settings.lang,
        v => { setShared('lang', v); hud(); });
@@ -540,7 +570,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
 
 renderMenu(); toMenu(); loop();
-window.__pp = { say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, SPEEDS };   // 測試用
+window.__pp = { say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
 })();
 </script>
 <script>

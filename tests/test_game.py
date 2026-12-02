@@ -32,26 +32,59 @@ with sync_playwright() as p:
         r = pg.evaluate("""sp => { const out=[]; for(let i=0;i<200;i++){ const n=__pp.buildChart(['b','p'],sp);
           out.push({len:n.length, last:n[n.length-1].t, ok:n.every((x,i)=>['b','p'].includes(x.c)&&(!i||x.t-n[i-1].t>.25)),
           head:n.slice(0,8).map(x=>x.c).join(''), both:new Set(n.map(x=>x.c)).size,
-          eighth:n.some((x,i)=>i&&x.t-n[i-1].t<60/__pp.SPEEDS[sp].bpm*.75)}) } return out }""", sp)
+          eighth:n.some((x,i)=>i&&x.t-n[i-1].t<60/__pp.songOf(sp,0).bpm*.75)}) } return out }""", sp)
         check(all(x['ok'] and x['both']==2 and 55 < x['last'] < 60 for x in r), sp+' 音符合法、約 60 秒')
         check(all(x['head']=='bbbbpppp' for x in r), sp+' 開頭是 bbbb pppp')
         check(any(x['eighth'] for x in r) == (sp!='slow'), sp+' 半拍只在普通／快')
     lens = {sp: pg.evaluate("__pp.buildChart(['b','p'],'%s').length"%sp) for sp in ('slow','normal','fast')}
     check(lens['slow'] < lens['normal'] < lens['fast'], '速度越快音符越多 %s'%lens)
 
-    print('== 關卡與速度（真的點按鈕）')
+    print('== 關卡與難度（真的點按鈕）')
     for i, lv in enumerate(['bp','dt','gk','mix']):
         for sp in ('slow','normal','fast'):
-            pg.click(f'#levelOpts [data-v={lv}]'); pg.click(f'#speedOpts [data-v={sp}]'); pg.click('#startBtn'); pg.wait_for_timeout(150)
+            pg.click(f'#levelOpts [data-v={lv}]'); pg.click(f'#diffOpts [data-v={sp}]'); pg.click('#startBtn'); pg.wait_for_timeout(150)
             L = pg.evaluate("__pp.G.letters"); drums = pg.eval_on_selector_all('.drum', 'e=>e.map(x=>x.dataset.c)')
             exp = 4 if lv=='mix' else 2
-            check(len(L)==exp and sorted(drums)==sorted(L) and (lv=='mix' or L==PAIRS[i]) and pg.evaluate("__pp.G.speed")==sp, f'{lv}/{sp} 鼓 {drums}')
+            check(len(L)==exp and sorted(drums)==sorted(L) and (lv=='mix' or L==PAIRS[i]) and pg.evaluate("__pp.G.diff")==sp, f'{lv}/{sp} 鼓 {drums}')
             check(all(('red' if c in 'bdg' else 'blue') in pg.get_attribute(f'.drum[data-c={c}]','class') for c in L), f'{lv}/{sp} 紅藍正確')
             if lv=='mix': check(drums[0] in 'bdg' and drums[2] in 'bdg' and drums[1] in 'ptk' and drums[3] in 'ptk', '手機左紅右藍')
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
-    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs'])") == {'level':'mix','speed':'fast','voice':True}, '記住關卡與速度')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs'])") == {'level':'mix','diff':'fast','song':0,'voice':True}, '記住關卡與難度')
     pg.reload(); pg.wait_for_timeout(500)
-    check(pg.get_attribute('#levelOpts [data-v=mix]','aria-pressed')=='true' and pg.get_attribute('#speedOpts [data-v=fast]','aria-pressed')=='true', '重開後還在')
+    check(pg.get_attribute('#levelOpts [data-v=mix]','aria-pressed')=='true' and pg.get_attribute('#diffOpts [data-v=fast]','aria-pressed')=='true', '重開後還在')
+    check(not errs, '沒有錯誤 %s'%errs)
+
+    print('== 選歌：3 難度 × 3 首，打擊點貼著節奏')
+    info = pg.evaluate("Object.fromEntries(Object.entries(__pp.SONGS).map(([d,a])=>[d,a.map(s=>({id:s.id,bpm:s.bpm,n:s.mel.length,bad:s.mel.some(x=>!/^[0-9][0-9]?$/.test(x))}))]))")
+    check(all(len(info[d])==3 for d in ('slow','normal','fast')), '每個難度 3 首')
+    ids = [s['id'] for d in info for s in info[d]]; check(len(set(ids))==9, '9 首都不同')
+    check(all(s['n']==16 and not s['bad'] for d in info for s in info[d]), '旋律每首 16 拍、格式正確')
+    bp = [s['bpm'] for d in ('slow','normal','fast') for s in info[d]]; check(bp==sorted(bp) and len(set(bp))==9, '越難越快、每首速度不同 %s'%bp)
+    for d in ('slow','normal','fast'):
+        for si in range(3):
+            r = pg.evaluate("""([d,si]) => { const so=__pp.songOf(d,si), beat=60/so.bpm, res=[];
+               for (let k=0;k<60;k++){ const n=__pp.buildChart(['b','p','d','t'],d,si);
+                 res.push(n.every((x,i)=>{ const q=x.t/beat, r=Math.round(q*2)/2; if(Math.abs(q-r)>1e-6) return false;
+                   if(r%1===0) return true; return d!=='slow' && so.mel[Math.floor(r)%16].length>1 })) }
+               return res }""", [d, si])
+            check(all(r), f'{d}{si+1} 每個音符都在拍上、半拍只在旋律有半拍音的地方')
+    cnt = {d: pg.evaluate("d=>__pp.buildChart(['b','p'],d,0).length", d) for d in ('slow','normal','fast')}
+    for d in ('slow','normal','fast'):
+        for si in range(3):
+            pg.click(f'#diffOpts [data-v={d}]'); pg.click(f'#songOpts [data-v="{si}"]'); pg.click('#startBtn'); pg.wait_for_timeout(120)
+            bpm = pg.evaluate("__pp.G.song.bpm"); check(abs(60/pg.evaluate("__pp.G.beat")-bpm)<1e-6 and pg.evaluate("__pp.G.song.id")==info[d][si]['id'], f'{d}{si+1} 開始時用對的歌 {bpm} bpm')
+            pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).song")==2, '記住選的歌')
+    pg.click('#diffOpts [data-v=slow]'); names = pg.eval_on_selector_all('#songOpts .opt','e=>e.map(x=>x.textContent)')
+    check(len(names)==3 and '廟會出發' in names[0] and '70' in names[0], '換難度，歌單跟著換 %s'%names)
+    pg.evaluate("window.__beats=[]"); pg.click('#startBtn'); pg.wait_for_timeout(100)
+    check(pg.evaluate("__pp.G.diff")=='slow', '簡單難度')
+    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    # 舊版存檔（只有 speed）要接得起來
+    pg.evaluate("localStorage['pumpum.prefs']=JSON.stringify({level:'dt',speed:'fast',voice:false})"); pg.reload(); pg.wait_for_timeout(400)
+    check(pg.get_attribute('#diffOpts [data-v=fast]','aria-pressed')=='true' and pg.get_attribute('#songOpts [data-v="0"]','aria-pressed')=='true', '舊存檔 speed → 難度')
+    pg.evaluate("localStorage['pumpum.prefs']=JSON.stringify({level:'dt',diff:'zzz',song:9,voice:true})"); pg.reload(); pg.wait_for_timeout(400)
+    check(pg.get_attribute('#diffOpts [data-v=normal]','aria-pressed')=='true' and pg.get_attribute('#songOpts [data-v="0"]','aria-pressed')=='true', '壞存檔回到預設')
     check(not errs, '沒有錯誤 %s'%errs); b.close()
 
     print('== 敲鼓判定')
@@ -94,7 +127,7 @@ with sync_playwright() as p:
     check('過關' in txt(pg,'#resTitle') and '¡Superado!' in txt(pg,'#resTitle'), '結算標題')
     check(pg.eval_on_selector_all('#letterTable td[data-c]','e=>e.map(x=>x.textContent)')==['100%','100%'], '各字母打中率')
     a=[o for o in ops(pg) if o['k']=='add']; u=[o for o in ops(pg) if o['k']=='update']
-    check(len(a)==1 and a[0]['d']['game']=='pumpum' and a[0]['d']['level']=='bp_normal' and len(u)==1 and u[0]['d']['score']==g['s'], '遊玩紀錄開始與結束')
+    check(len(a)==1 and a[0]['d']['game']=='pumpum' and a[0]['d']['level']=='bp_normal1' and len(u)==1 and u[0]['d']['score']==g['s'], '遊玩紀錄開始與結束')
     pg.click('#shareBtn'); pg.wait_for_timeout(200); d=pg.evaluate("__shared")
     check(len(d)==1 and str(g['s']) in d[0]['text'] and d[0]['url'].endswith('pum-pum-pinyin/?ref=share') and d[0]['text'].startswith('¡Hice'), '分享內容 %s'%d)
     pg.click('#againBtn'); check(pg.evaluate("__pp.state")=='play', '再玩一次')
