@@ -148,7 +148,7 @@ const LEVELS = [{id:'bp', letters:['b','p']}, {id:'dt', letters:['d','t']}, {id:
 const PY_H = { zzh:'zh', cch:'ch', sshx:'sh' };
 /* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），每首的樂器、鼓點、音階、旋律都不一樣，名字也對得上曲風。
    旋律每拍一格：第一個數字＝正拍的音，第二個數字（有的話）＝半拍的音。譜面只會在「旋律真的有出聲」的位置放音符，所以一定踩在節奏上。 */
-const DIFFS = { slow:{travel:2.8, eighth:0}, normal:{travel:2.3, eighth:.55}, fast:{travel:1.8, eighth:.75} };
+const DIFFS = { slow:{travel:2.8, eighth:0, gap:.38}, normal:{travel:2.3, eighth:.55, gap:.25}, fast:{travel:1.8, eighth:.75, gap:.14} };
 const MAJ = [0,2,4,7,9,12,14,16,19,21], MIN = [0,3,5,7,10,12,15,17,19,22];      // 大調／小調五聲音階
 const DIA = [0,2,4,5,7,9,11,12,14,16], MIX = [0,2,4,5,7,9,10,12,14,16];         // 大調七聲、混合利地安（嘉年華）
 const NMIN = [0,2,3,5,7,8,10,12,14,15], HMIN = [0,2,3,5,7,8,11,12,14,15];       // 自然小調、和聲小調（獅子的緊張感）
@@ -282,7 +282,7 @@ const realSong = song => SONG_BEATS[song.id] && songBuf[song.id] ? SONG_BEATS[so
 function playSongFrom(t) {          // t＝遊戲時間（負的＝還在倒數）。音樂提早 outLatency 送出，聽到的拍子才跟畫面對齊
   if (!ac || !G || !G.real) return;
   try {
-    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = songBuf[G.song.id]; g.gain.value = .9; s.connect(g); g.connect(ac.destination);
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = songBuf[G.song.id]; g.gain.value = .35; s.connect(g); g.connect(ac.destination);
     let off = t + outLatency(), when = 0; if (off < 0) { when = -off; off = 0; }
     if (off >= s.buffer.duration) return;
     s.start(ac.currentTime + when, off); music.push(s);
@@ -403,6 +403,18 @@ const rnd = n => Math.floor(Math.random() * n);
 function buildChart(letters, diff, songIdx, real) {
   const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), notes = [], pick = () => letters[rnd(letters.length)];
   const two = () => { const a = pick(); let b = pick(); while (b === a) b = pick(); return [a, b]; };
+  if (real && real.taps) {                            // 有「真人敲出來的打擊點」：照著敲的位置放音符，沒敲的長音段落就留白
+    const ts = []; real.taps.forEach(x => { if (!ts.length || x - ts[ts.length - 1] >= sp.gap) ts.push(x); });
+    const a0 = ts[0], span = ts[ts.length - 1] - a0 || 1;
+    for (let i = 0; i + 3 < ts.length + 3; i += 4) {
+      const part = (ts[i] - a0) / span; let seq;
+      if (part < 1/3) { const x = Math.floor(i / 4) < letters.length ? letters[Math.floor(i / 4)] : pick(); seq = [x, x, x, x]; }
+      else if (part < 2/3) { const [a, b] = two(); seq = rnd(2) ? [a, a, b, b] : [a, b, a, b]; }
+      else { seq = [pick(), pick(), pick(), pick()]; if (!seq.some(c => c !== seq[0])) seq[1 + rnd(3)] = two().find(c => c !== seq[0]); }
+      seq.forEach((c, k) => { if (i + k < ts.length) notes.push({ c, t: ts[i + k], done: null }); });
+    }
+    return notes;
+  }
   // 拍子表：真的歌＝分析出來的每一拍時間；備用曲子＝固定速度。半拍音符只放在「那個半拍真的有聲音」的地方
   const beat = 60 / song.bpm, T = real ? (i => real.beats[i]) : (i => i * beat);
   const first = real ? real.first : 0, endT = real ? real.end : LENGTH, nBeats = real ? real.beats.length : Math.ceil(LENGTH / beat) + 8;

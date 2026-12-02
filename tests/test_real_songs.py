@@ -16,7 +16,7 @@ with sync_playwright() as p:
             pg.click(f'#diffOpts [data-v={d}]'); pg.click(f'#songOpts [data-v="{si}"]'); pg.click('#startBtn')
             pg.wait_for_function("__pp.state==='play'",timeout=15000); pg.wait_for_timeout(100)
             r=pg.evaluate("""()=>{const G=__pp.G, sid=G.song.id, B=__pp.SONG_BEATS[sid]; const n=G.notes;
-              const onBeat=n.every(x=>{ const i=B.beats.findIndex(t=>Math.abs(t-x.t)<1e-3); if(i>=0) return true; const j=B.beats.findIndex((t,k)=>k<B.beats.length-1&&Math.abs((t+B.beats[k+1])/2-x.t)<1e-3); return j>=0 && B.half[j]==='1' });
+              const onBeat=n.every(x=>{ if(B.taps) return B.taps.some(t=>Math.abs(t-x.t)<1e-3); const i=B.beats.findIndex(t=>Math.abs(t-x.t)<1e-3); if(i>=0) return true; const j=B.beats.findIndex((t,k)=>k<B.beats.length-1&&Math.abs((t+B.beats[k+1])/2-x.t)<1e-3); return j>=0 && B.half[j]==='1' });
               return {real:!!G.real, sid, end:G.end, dur:B.dur, last:n[n.length-1].t, first:n[0].t, n:n.length, onBeat, srcs:0, bpm:G.real&&Math.round(60/G.beat)}}""")
             check(r['real'] and r['onBeat'] and r['last']<r['end']-1.5 and r['first']>=0, f"{d}{si+1} {r['sid']} 真歌：{r['n']} 個音符都在拍子上，首 {r['first']:.2f}s 末 {r['last']:.1f}s / 全長 {r['end']:.1f}s，{r['bpm']}bpm")
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
