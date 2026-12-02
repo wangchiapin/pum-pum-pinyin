@@ -8,7 +8,7 @@ part = lambda n: read(os.path.join(kit, 'parts', n))
 html = read(os.path.join(root, 'src', 'game.html'))
 plays = part('plays.js').replace("'REPLACE_GAME_ID'", "'pumpum'")
 mute = part('mute.js').replace('__GAME__', 'pumpum').replace('__POS__', 'left:10px;bottom:10px').replace('__MOUNT__', '#muteAnchor')
-for key, val in (('SETTINGS', part('settings.js')), ('SHARE', part('share.js')), ('MUTE', mute), ('PLAYS', plays)):
+for key, val in (('SETTINGS', part('settings.js')), ('SHARE', part('share.js')), ('VOICEHINT', part('voicehint.js')), ('MUTE', mute), ('PLAYS', plays)):
     mark = '/*@@%s@@*/' % key
     assert mark in html, mark
     html = html.replace(mark, val.rstrip())

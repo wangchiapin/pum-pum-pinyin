@@ -65,7 +65,7 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 #resTitle small{display:block;font-size:17px;letter-spacing:0}
 #resScore{font-size:42px;font-weight:800;line-height:1.1}
 #shareMsg{min-height:1.2em}
-@media (max-height:720px){.screen{gap:6px;justify-content:safe flex-start}h1{font-size:27px}.sub{font-size:14px}.opt{padding:4px;font-size:13px}.opt b{font-size:16px}.main{padding:9px 20px;font-size:17px}.ghost{padding:6px 20px}#resScore{font-size:32px}td,th{padding:1px 12px}}
+@media (max-height:720px){.screen{gap:5px;justify-content:safe flex-start}h1{font-size:27px}.sub{font-size:14px}.opt{padding:4px;font-size:13px}.opt b{font-size:16px}.main{padding:9px 20px;font-size:17px}.ghost{padding:6px 20px}#resScore{font-size:32px}td,th{padding:1px 12px}}
 </style>
 </head>
 <body>
@@ -88,6 +88,8 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
     <div class="group g2" id="levelOpts"></div>
     <div class="label" data-t="speed"></div>
     <div class="group g3" id="speedOpts"></div>
+    <div class="label" data-t="voice"></div>
+    <div class="group g2" id="voiceOpts"></div>
     <div class="label" data-t="language"></div>
     <div class="group g3" id="langOpts"></div>
     <div class="group g2" id="scriptOpts"></div>
@@ -134,6 +136,7 @@ const T = {
   how:['拼音跑到圓圈時敲同一面鼓。紅鼓不送氣，藍鼓送氣。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。红鼓不送气，蓝鼓送气。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. Rojo: sin aire. Azul: con aire. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. Red: no puff of air. Blue: puff of air. On a computer use the keyboard.'],
   mix:['混合','混合','Mezcla','Mix'],
   level:['第 {n} 關','第 {n} 关','Nivel {n}','Level {n}'],
+  voice:['唸出聲音','念出声音','Pronunciar la letra','Say the sound'], on:['開','开','Sí','On'], off:['關','关','No','Off'],
   speed:['速度','速度','Velocidad','Speed'],
   slow:['慢','慢','Lento','Slow'], normal:['普通','普通','Normal','Normal'], fast:['快','快','Rápido','Fast'],
   language:['語言','语言','Idioma','Language'],
@@ -154,8 +157,8 @@ const other = k => Settings.lang === 'zh' ? '' : T[k][Settings.lang === 'en' ? 3
 function both(k, sep) { const z = zhOf(k), o = other(k); return o && o !== z ? z + (sep || ' · ') + o : z; }
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 
-let prefs = { level:'bp', speed:'normal' };
-try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (LEVELS.some(l => l.id === p.level)) prefs.level = p.level; if (SPEEDS[p.speed]) prefs.speed = p.speed; } catch (e) {}
+let prefs = { level:'bp', speed:'normal', voice:true };
+try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (LEVELS.some(l => l.id === p.level)) prefs.level = p.level; if (SPEEDS[p.speed]) prefs.speed = p.speed; if (typeof p.voice === 'boolean') prefs.voice = p.voice; } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
 
 /* ───── 聲音（全部用程式產生） ───── */
@@ -203,6 +206,25 @@ function playBeat(i, delay, beat) {
   const f = n => 523.25 * Math.pow(2, n / 12);
   tone(f(MELODY[(i * 2) % 32]), f(MELODY[(i * 2) % 32]), beat * .42, .07, 'triangle', delay);
   tone(f(MELODY[(i * 2 + 1) % 32]), f(MELODY[(i * 2 + 1) % 32]), beat * .42, .05, 'triangle', delay + beat / 2);
+}
+
+/* ───── 唸出聲音（瀏覽器語音，只選台灣／普通話；每個聲母用第一聲的字代替，送氣與不送氣成對） ───── */
+const SAY = { b:'波', p:'坡', d:'搭', t:'他', g:'哥', k:'科' };
+const RATE_VALUE = { slow:.45, normal:.65, fast:.85 };
+function mandarinVoice() {
+  try {
+    const vs = speechSynthesis.getVoices() || [], ok = v => { const l = String(v.lang || '').toLowerCase().replace(/_/g, '-'); return !(l.indexOf('yue') === 0 || l.indexOf('zh-hk') === 0); };
+    return vs.find(v => ok(v) && /^zh-tw$/i.test(String(v.lang).replace(/_/g, '-'))) || vs.find(v => ok(v) && /^cmn/i.test(v.lang)) || vs.find(v => ok(v) && /^zh/i.test(v.lang)) || null;
+  } catch (e) { return null; }
+}
+function say(c) {
+  if (!prefs.voice || !window.speechSynthesis || !SAY[c]) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(SAY[c]), v = mandarinVoice();
+    u.lang = 'zh-TW'; u.rate = RATE_VALUE[Settings.rate] || .65; if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) {}
 }
 
 /* ───── 出題 ───── */
@@ -286,6 +308,7 @@ function judge(n, kind) {
     G.score += (kind === 'perfect' ? 300 : 100) + Math.min(G.combo, 50) * 2;
     G.points += kind === 'perfect' ? 1 : .6;
     G.fx.push({ type: 'fly', c: n.c, t: now() });
+    say(n.c);
     if (G.combo % 10 === 0) G.fx.push({ type: 'boom', t: now(), x: .2 + Math.random() * .6, y: .15 + Math.random() * .25 });
   }
   G.flash = { kind, t: now() };
@@ -316,7 +339,7 @@ function update() {
 }
 function pause() {
   if (state !== 'play') return;
-  G.pausedAt = clock(); state = 'paused'; stopMusic(); show('pauseScreen'); $('count').classList.add('hidden');
+  G.pausedAt = clock(); state = 'paused'; stopMusic(); try { speechSynthesis.cancel(); } catch (e) {} show('pauseScreen'); $('count').classList.add('hidden');
 }
 function resume() {
   if (state !== 'paused') return;
@@ -357,7 +380,7 @@ async function share() {
 function opts(id, list, current, pick) {
   const box = $(id); box.innerHTML = '';
   list.forEach(([v, html]) => {
-    const b = document.createElement('button'); b.className = 'opt'; b.dataset.v = v; b.innerHTML = html;
+    const b = document.createElement('button'); b.className = 'opt'; b.dataset.v = String(v); b.innerHTML = html;
     b.setAttribute('aria-pressed', v === current ? 'true' : 'false');
     b.addEventListener('click', () => { pick(v); renderMenu(); });
     box.appendChild(b);
@@ -376,6 +399,7 @@ function renderMenu() {
   opts('levelOpts', LEVELS.map((l, i) => [l.id, '<b>' + levelLabel(l.id) + '</b>' + fill(zhOf('level'), { n: i + 1 })]), prefs.level,
        v => { prefs.level = v; savePrefs(); buildDrums(pickPairs(LEVELS[levelIndex(v)])); hud(); });
   opts('speedOpts', Object.keys(SPEEDS).map(s => [s, both(s, '<br>')]), prefs.speed, v => { prefs.speed = v; savePrefs(); });
+  opts('voiceOpts', [[true, both('on')], [false, both('off')]], prefs.voice, v => { prefs.voice = v; savePrefs(); });
   opts('langOpts', [['es','中文＋Español'], ['en','中文＋English'], ['zh', Settings.script === 'simp' ? '纯中文' : '純中文']], Settings.lang,
        v => { setShared('lang', v); hud(); });
   opts('scriptOpts', [['trad','繁體'], ['simp','简体']], Settings.script, v => { setShared('script', v); hud(); });
@@ -490,10 +514,11 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.pairs : pickPairs(LEVELS[levelIndex(prefs.level)])));
 
 renderMenu(); toMenu(); loop();
-window.__pp = { get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, SPEEDS };   // 測試用
+window.__pp = { say, get G() { return G; }, get state() { return state; }, now, press, prefs, buildChart, SPEEDS };   // 測試用
 })();
 </script>
 <script>
+/*@@VOICEHINT@@*/
 /*@@MUTE@@*/
 </script>
 /*@@PLAYS@@*/
