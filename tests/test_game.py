@@ -82,7 +82,7 @@ with sync_playwright() as p:
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
     check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).song")==2, '記住選的歌')
     pg.click('#diffOpts [data-v=slow]'); names = pg.eval_on_selector_all('#songOpts .opt','e=>e.map(x=>x.textContent)')
-    check(len(names)==3 and '廟會出發' in names[0] and '70' in names[0], '換難度，歌單跟著換 %s'%names)
+    check(len(names)==3 and '廟會出發' in names[0] and '75' in names[0], '換難度，歌單跟著換 %s'%names)
     pg.evaluate("window.__beats=[]"); pg.click('#startBtn'); pg.wait_for_timeout(100)
     check(pg.evaluate("__pp.G.diff")=='slow', '簡單難度')
     pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')

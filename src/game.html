@@ -129,6 +129,7 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 /*@@SETTINGS@@*/
 /*@@SHARE@@*/
 /*@@VOICEDATA@@*/
+/*@@SONGBEATS@@*/
 /*@@IMGDATA@@*/
 (() => {
 'use strict';
@@ -264,6 +265,29 @@ function voiceOut(c) {
     curVoice = { s, g };
   } catch (e) { say(c); }
 }
+/* ───── 真的歌（mp3）：放在 songs/ 資料夾，要玩那一首才載入；載不到就改用程式合成的備用曲子 ───── */
+const SONG_BEATS = window.SONG_BEATS || {};
+const songBuf = {}, songLoading = {};
+function loadSong(id) {
+  if (songBuf[id]) return Promise.resolve(songBuf[id]);
+  if (songLoading[id]) return songLoading[id];
+  return songLoading[id] = new Promise((ok, no) => {
+    const to = setTimeout(() => { delete songLoading[id]; no(new Error('timeout')); }, 12000);
+    fetch('songs/' + id + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(ab => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100).decodeAudioData(ab))
+      .then(b => { clearTimeout(to); songBuf[id] = b; ok(b); }, e => { clearTimeout(to); delete songLoading[id]; no(e); });
+  });
+}
+const realSong = song => SONG_BEATS[song.id] && songBuf[song.id] ? SONG_BEATS[song.id] : null;
+function playSongFrom(t) {          // t＝遊戲時間（負的＝還在倒數）。音樂提早 outLatency 送出，聽到的拍子才跟畫面對齊
+  if (!ac || !G || !G.real) return;
+  try {
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = songBuf[G.song.id]; g.gain.value = .9; s.connect(g); g.connect(ac.destination);
+    let off = t + outLatency(), when = 0; if (off < 0) { when = -off; off = 0; }
+    if (off >= s.buffer.duration) return;
+    s.start(ac.currentTime + when, off); music.push(s);
+  } catch (e) {}
+}
 const stopMusic = () => { music.forEach(n => { try { n.stop(); } catch (e) {} }); music = []; };
 const drumSound = red => { if (red) { tone(170, 60, .22, .7, 'sine'); noise(.05, .2, 400); } else { tone(520, 300, .1, .35, 'triangle'); noise(.07, .35, 2500); } };
 /* 帶一點緩慢起音、可以滑音的聲音（笛子、二胡用） */
@@ -376,22 +400,25 @@ function say(c) {
 /* ───── 出題 ───── */
 const rnd = n => Math.floor(Math.random() * n);
 /* 前 1/3：bbbb pppp；中段：bbpp bpbp；後段：隨機（普通、快會出現半拍） */
-function buildChart(letters, diff, songIdx) {
-  const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), beat = 60 / song.bpm, notes = [], pick = () => letters[rnd(letters.length)];
+function buildChart(letters, diff, songIdx, real) {
+  const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), notes = [], pick = () => letters[rnd(letters.length)];
   const two = () => { const a = pick(); let b = pick(); while (b === a) b = pick(); return [a, b]; };
-  let t = 0, bar = 0, nb = 0;
-  while (t + beat * 4 <= LENGTH) {
-    const part = t / LENGTH; let seq;
+  // 拍子表：真的歌＝分析出來的每一拍時間；備用曲子＝固定速度。半拍音符只放在「那個半拍真的有聲音」的地方
+  const beat = 60 / song.bpm, T = real ? (i => real.beats[i]) : (i => i * beat);
+  const first = real ? real.first : 0, endT = real ? real.end : LENGTH, nBeats = real ? real.beats.length : Math.ceil(LENGTH / beat) + 8;
+  const half = real ? (i => real.half[i] === '1') : (i => song.mel[i % 16].length > 1);
+  const t0 = T(first); let idx = first, bar = 0, nb = 0;
+  while (idx + 4 < nBeats && T(idx + 4) <= endT) {
+    const part = (T(idx) - t0) / (endT - t0); let seq;
     if (part < 1/3) { const x = bar < letters.length ? letters[bar] : pick(); seq = [x, x, x, x]; }
     else if (part < 2/3) { const [a, b] = two(); seq = rnd(2) ? [a, a, b, b] : [a, b, a, b]; }
     else { seq = [pick(), pick(), pick(), pick()]; if (!seq.some(c => c !== seq[0])) seq[1 + rnd(3)] = two().find(c => c !== seq[0]); }
     seq.forEach((c, i) => {
-      notes.push({ c, t: t + i * beat, done: null });
-      if (part >= 2/3 && i < 3 && song.mel[Math.round((t + i * beat) / beat) % 16].length > 1 && Math.random() < sp.eighth)   // 半拍音符只放在旋律有半拍音的地方
-        notes.push({ c: pick(), t: t + (i + .5) * beat, done: null });
+      notes.push({ c, t: T(idx + i), done: null });
+      if (part >= 2/3 && i < 3 && half(idx + i) && Math.random() < sp.eighth) notes.push({ c: pick(), t: (T(idx + i) + T(idx + i + 1)) / 2, done: null });
     });
-    t += beat * 4; bar++; nb++;                       // 每組音符剛好填滿一個小節（4 拍），永遠從小節第 1 拍開始
-    if (part < 2/3 && nb % 2 === 0) t += beat * 4;    // 前 2/3：每兩個小節空一整個小節讓玩家換手，不會讓後面的組錯開重拍
+    idx += 4; bar++; nb++;                            // 每組音符剛好填滿一個小節（4 拍），永遠從小節第 1 拍開始
+    if (part < 2/3 && nb % 2 === 0) idx += 4;         // 前 2/3：每兩個小節空一整個小節讓玩家換手
   }
   return notes;
 }
@@ -419,17 +446,29 @@ function buildDrums(letters) {
     box.appendChild(b);
   });
 }
+let starting = false;
 function start() {
+  if (starting) return;
+  audio(); stopMusic();
+  const song = songOf(prefs.diff, prefs.song);
+  if (SONG_BEATS[song.id] && !songBuf[song.id]) {       // 真的歌還沒載好：等一下（最多 12 秒，載不到就用備用曲子）
+    starting = true; const btn = $('startBtn'), old = btn.textContent; btn.disabled = true; btn.textContent = '…';
+    loadSong(song.id).catch(() => {}).then(() => { starting = false; btn.disabled = false; btn.textContent = old; begin(); });
+    return;
+  }
+  begin();
+}
+function begin() {
   audio(); stopMusic();
   const level = LEVELS[levelIndex(prefs.level)], letters = level.letters.slice();
   const sp = DIFFS[prefs.diff], song = songOf(prefs.diff, prefs.song);
-  const notes = buildChart(letters, prefs.diff, prefs.song);
+  const real = realSong(song), notes = buildChart(letters, prefs.diff, prefs.song, real);
   beast = pickBeast();
-  G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, letters, notes, beat: 60 / song.bpm, travel: sp.travel, nextBeat: 0,
-        end: notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
+  G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, real, letters, notes, beat: real ? 60 / real.bpm : 60 / song.bpm, travel: sp.travel, nextBeat: 0,
+        end: real ? real.dur : notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
         score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [-9, -9], beast,
         per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
-  state = 'play'; show(null); buildDrums(letters);
+  state = 'play'; show(null); buildDrums(letters); playSongFrom(-3.2);
   $('pauseBtn').classList.remove('hidden');
   hud();
   try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1)); } catch (e) {}
@@ -476,7 +515,7 @@ function update() {
   const c = $('count');
   c.classList.toggle('hidden', !(state === 'play' && t < -.0001)); songBar();
   if (t < 0) c.textContent = Math.min(3, Math.ceil(-t));
-  while (G.nextBeat * G.beat < t + .25 + lat && G.nextBeat * G.beat < G.end - 1) {
+  while (!G.real && G.nextBeat * G.beat < t + .25 + lat && G.nextBeat * G.beat < G.end - 1) {
     const d = G.nextBeat * G.beat - t - lat; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat, G.song, G.diff);
     G.nextBeat++;
   }
@@ -490,7 +529,7 @@ function pause() {
 function resume() {
   if (state !== 'paused') return;
   audio(); G.t0 += clock() - G.pausedAt + 1.5; state = 'play'; show(null);   // 倒退 1.5 秒讓玩家準備
-  G.nextBeat = Math.max(0, Math.ceil(now() / G.beat));
+  G.nextBeat = Math.max(0, Math.ceil(now() / G.beat)); playSongFrom(now());
 }
 function toMenu() {
   state = 'menu'; stopMusic(); G = null; show('startScreen');
@@ -538,6 +577,7 @@ const keyHint = lv => lv.letters.map(c => {
   if (prefs.sym === 'zy') { const code = Object.keys(ZY_KEY).find(k => ZY_KEY[k] === c); return ZY[c] + code.replace(/^(Digit|Key)/, ''); }
   return c + (PY_H[lv.id] === c ? ' = h' : '');
 }).join('　');
+function preloadSong() { const sg = songOf(prefs.diff, prefs.song); if (SONG_BEATS[sg.id]) loadSong(sg.id).catch(() => {}); }   // 選好歌就先在背景載入，按開始才不用等
 function renderMenu() {
   document.documentElement.lang = Settings.script === 'simp' ? 'zh-Hans' : 'zh-Hant';
   document.querySelectorAll('[data-t]').forEach(el => {
@@ -551,10 +591,11 @@ function renderMenu() {
   opts('levelOpts', LEVELS.map((l, i) => [l.id, '<b>' + levelLabel(l.id) + '</b>' + fill(zhOf('level'), { n: i + 1 })]), prefs.level,
        v => { prefs.level = v; savePrefs(); buildDrums(LEVELS[levelIndex(v)].letters); hud(); });
   opts('diffOpts', Object.keys(DIFFS).map(s => [s, both(s, '<br>')]), prefs.diff, v => { prefs.diff = v; savePrefs(); });
-  opts('songOpts', SONGS[prefs.diff].map((sg, i) => [i, '<b>' + sg.name[Settings.script === 'simp' ? 1 : 0] + '</b>' + (Settings.lang === 'zh' ? '' : sg.name[Settings.lang === 'en' ? 3 : 2]) + '<br><small>♩ ' + sg.bpm + '</small>']), prefs.song, v => { prefs.song = v; savePrefs(); });
+  opts('songOpts', SONGS[prefs.diff].map((sg, i) => [i, '<b>' + sg.name[Settings.script === 'simp' ? 1 : 0] + '</b>' + (Settings.lang === 'zh' ? '' : sg.name[Settings.lang === 'en' ? 3 : 2]) + '<br><small>♩ ' + Math.round((SONG_BEATS[sg.id] || sg).bpm) + '</small>']), prefs.song, v => { prefs.song = v; savePrefs(); });
   opts('voiceOpts', [[true, both('on')], [false, both('off')]], prefs.voice, v => { prefs.voice = v; savePrefs(); });
   opts('symOpts', [['py','拼音　b p j zh…'], ['zy','注音　ㄅ ㄆ ㄐ ㄓ…']], prefs.sym,
        v => { prefs.sym = v; savePrefs(); document.querySelectorAll('.drum').forEach(b => { b.firstChild.textContent = disp(b.dataset.c); b.setAttribute('aria-label', disp(b.dataset.c)); }); hud(); if (G && state === 'result') renderResult(); });
+  preloadSong();
   opts('langOpts', [['es','中文＋Español'], ['en','中文＋English'], ['zh', Settings.script === 'simp' ? '纯中文' : '純中文']], Settings.lang,
        v => { setShared('lang', v); hud(); });
   opts('scriptOpts', [['trad','繁體'], ['simp','简体']], Settings.script, v => { setShared('script', v); hud(); });
@@ -696,7 +737,7 @@ async function renderSong(diff, idx, beats) {   // 測試／試聽用：不真�
   try { for (let i = 0; i < beats; i++) playBeat(i, i * beat, beat, song, diff); const r = await oc.startRendering(); return Array.from(r.getChannelData(0)); }
   finally { ac = saveAc; noiseBuf = saveNoise; music = saveMusic; }
 }
-window.__pp = { renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
+window.__pp = { songBuf, loadSong, SONG_BEATS, renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
 })();
 </script>
 <script>

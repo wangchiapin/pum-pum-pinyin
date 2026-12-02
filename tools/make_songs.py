@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""把 9 首原始 mp3 壓小放進 songs/，並分析每首「真正的拍子位置」寫進 songs/beats.json。
+用法：python3 tools/make_songs.py <原始mp3資料夾，檔名 s1.mp3 … f3.mp3>
+想調某首的速度，改下面 SEED（每分鐘幾拍），重跑一次就好。"""
+import os, sys, json, subprocess, wave
+import numpy as np
+from scipy.signal import butter, sosfilt
+
+SEED = {'s1': 75, 's2': 76, 's3': 72, 'n1': 90, 'n2': 100, 'n3': 75, 'f1': 110, 'f2': 120, 'f3': 130}   # 每首大約每分鐘幾拍（用來找拍子的起點）
+if os.environ.get('SEEDS'): SEED.update(json.loads(os.environ['SEEDS']))   # 試別的速度：SEEDS='{"n1":108}' python3 tools/make_songs.py 資料夾 n1
+ONLY = sys.argv[2:] or list(SEED)
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+src = sys.argv[1]; out = os.path.join(root, 'songs'); tmp = '/tmp/songs_wav'; os.makedirs(out, exist_ok=True); os.makedirs(tmp, exist_ok=True)
+
+def envelope(a, sr, hop=128, win=1024):
+    fr = np.lib.stride_tricks.sliding_window_view(a, win)[::hop] * np.hanning(win)
+    S = np.log1p(np.abs(np.fft.rfft(fr, axis=1)) * 30)
+    e = np.r_[0, np.maximum(0, np.diff(S, axis=0)).sum(1)]
+    return (e - e.mean()) / e.std(), sr / hop
+
+def low_env(a, sr, hop=128, win=1024):
+    x = sosfilt(butter(4, [40, 220], 'band', fs=sr, output='sos'), a)
+    e = np.sqrt((np.lib.stride_tricks.sliding_window_view(x, win)[::hop] ** 2).mean(1)); e = np.log1p(e * 50)
+    d = np.r_[0, np.maximum(0, np.diff(e))]; return (d - d.mean()) / (d.std() + 1e-9)
+
+def at(env, fps, t, w=1):
+    i = int(round(t * fps)); return env[max(0, i - w):i + w + 1].max() if 0 <= i < len(env) else 0
+
+def grid_fit(env, fps, bpm):
+    best = (-9, bpm, 0)
+    for b in np.arange(bpm * .96, bpm * 1.04, .05):
+        L = 60 / b
+        for ph in np.arange(0, L, .01):
+            ts = np.arange(ph, len(env) / fps - .1, L); s = np.mean([at(env, fps, t) for t in ts[1:]])
+            if s > best[0]: best = (s, b, ph)
+    return best
+
+def dp_track(env, fps, bpm, tight=400):
+    P = 60 * fps / bpm; n = len(env); sc = np.zeros(n); prev = -np.ones(n, int); loc = np.convolve(env, np.hanning(5), 'same')
+    for i in range(n):
+        rng = np.arange(max(0, int(i - 2 * P)), int(i - P / 2) + 1)
+        if int(i - P / 2) < 0 or len(rng) == 0: sc[i] = loc[i]; continue
+        c = sc[rng] - tight * np.log((i - rng) / P) ** 2; j = np.argmax(c); sc[i] = loc[i] + c[j]; prev[i] = rng[j]
+    i = int(np.argmax(sc[-int(P * 2):]) + n - int(P * 2)); o = [i]
+    while prev[i] >= 0: i = prev[i]; o.append(i)
+    return np.array(o[::-1]) / fps
+
+def smooth(bt, win=12):
+    """每個拍子用前後 win 拍做直線擬合：保留速度慢慢變化，去掉偵測的小抖動"""
+    idx = np.arange(len(bt)); res = np.zeros(len(bt))
+    for i in idx:
+        lo, hi = max(0, i - win // 2), min(len(bt), i + win // 2 + 1); k = np.polyfit(idx[lo:hi], bt[lo:hi], 1); res[i] = np.polyval(k, i)
+    return res
+
+data = {}
+for sid in ONLY:
+    mp3 = os.path.join(out, sid + '.mp3')
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', os.path.join(src, sid + '.mp3'), '-ac', '1', '-ar', '44100', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
+                    '-codec:a', 'libmp3lame', '-b:a', '80k', mp3], check=True)
+    wav = os.path.join(tmp, sid + '.wav')
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', mp3, '-ac', '1', '-ar', '22050', wav], check=True)
+    w = wave.open(wav); a = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2').astype(float) / 32768; sr = w.getframerate(); dur = len(a) / sr
+    env, fps = envelope(a, sr); lo = low_env(a, sr)
+    s, b, ph = grid_fit(env, fps, SEED[sid]); bt = dp_track(env, fps, b)
+    bt = smooth(bt); bt = bt[(bt > 0.05) & (bt < dur - .05)]
+    # 拍子之前如果還有空間（前奏），往前補到 0.3 秒之後
+    d0 = np.median(np.diff(bt))
+    while bt[0] - d0 > 0.3: bt = np.r_[bt[0] - d0, bt]
+    d = np.diff(bt); bpm = 60 / np.median(d)
+    # 小節第一拍：哪一個「每 4 拍」的位置低音鼓最強
+    ph4 = int(np.argmax([sum(at(lo, fps, t) for t in bt[p::4]) for p in range(4)]))
+    # 每個拍子之間的「半拍」有沒有聲音：中點的起音夠強才算
+    strong = np.median([at(env, fps, t) for t in bt])
+    half = [1 if at(env, fps, (bt[i] + bt[i + 1]) / 2, 2) > max(.6, strong * .55) else 0 for i in range(len(bt) - 1)] + [0]
+    # 每拍本身有沒有聲音（太弱＝這拍是空的，譜面就不放音符）
+    hit = [1 if at(env, fps, t, 2) > .35 else 0 for t in bt]
+    first = next(i for i in range(len(bt)) if i % 4 == ph4 and bt[i] >= .3)
+    chart_end = dur - 2.0
+    data[sid] = {'bpm': round(bpm, 1), 'dur': round(dur, 2), 'first': first, 'end': round(chart_end, 2), 'beats': [round(float(t), 3) for t in bt], 'half': ''.join(map(str, half)), 'hit': ''.join(map(str, hit))}
+    print(sid, 'bpm', round(bpm, 1), '抖動 std', round(float(d.std()), 3), '最大偏差', round(float(abs(d - np.median(d)).max()), 3), '拍數', len(bt), '第一拍', round(float(bt[first]), 2), '半拍比例', round(np.mean(half), 2), '空拍比例', round(1 - np.mean(hit), 2), 'size', os.path.getsize(mp3) // 1024, 'KB', flush=True)
+path = os.path.join(out, 'beats.json'); old = json.load(open(path)) if os.path.exists(path) else {}; old.update(data)
+json.dump(old, open(path, 'w'), separators=(',', ':'))
