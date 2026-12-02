@@ -323,6 +323,8 @@ function playBeat(i, delay, beat, song, diff) {
   if (music.length > 80) music = music.slice(-60);
   const tok = song.mel[i % 16], f = n => song.root * Math.pow(2, n / 12), sc = song.scale;
   tone(95, 55, .18, i % 4 === 0 ? .32 : i % 2 === 0 ? .2 : .1, 'sine', delay);                 // 大鼓
+  tone(i % 4 === 0 ? 210 : 170, 90, .09, i % 4 === 0 ? .26 : .1, 'triangle', delay);            // 大鼓的中頻「咚」：手機小喇叭播不出 95Hz，靠這個聽得到拍子
+  if (i % 4 === 0) noise(.04, .2, 1500, delay);                                                    // 小節第 1 拍（重拍）多一下敲擊聲
   if (diff !== 'slow' && i % 2 === 1) noise(.08, .16, 1500, delay);                               // 2、4 拍小鼓
   noise(.03, .09, 5000, delay + beat / 2);                                                         // 半拍沙沙
   if (diff === 'fast') noise(.03, .07, 6500, delay);
@@ -361,7 +363,7 @@ function pickPairs(level) {
 function buildChart(letters, diff, songIdx) {
   const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), beat = 60 / song.bpm, notes = [], pick = () => letters[rnd(letters.length)];
   const two = () => { const a = pick(); let b = pick(); while (b === a) b = pick(); return [a, b]; };
-  let t = 0, bar = 0;
+  let t = 0, bar = 0, nb = 0;
   while (t + beat * 4 <= LENGTH) {
     const part = t / LENGTH; let seq;
     if (part < 1/3) { const x = bar < letters.length ? letters[bar] : pick(); seq = [x, x, x, x]; }
@@ -372,7 +374,8 @@ function buildChart(letters, diff, songIdx) {
       if (part >= 2/3 && i < 3 && song.mel[Math.round((t + i * beat) / beat) % 16].length > 1 && Math.random() < sp.eighth)   // 半拍音符只放在旋律有半拍音的地方
         notes.push({ c: pick(), t: t + (i + .5) * beat, done: null });
     });
-    t += beat * (part < 2/3 ? 5 : 4); bar++;       // 前段每組後空一拍
+    t += beat * 4; bar++; nb++;                       // 每組音符剛好填滿一個小節（4 拍），永遠從小節第 1 拍開始
+    if (part < 2/3 && nb % 2 === 0) t += beat * 4;    // 前 2/3：每兩個小節空一整個小節讓玩家換手，不會讓後面的組錯開重拍
   }
   return notes;
 }
@@ -451,13 +454,15 @@ function press(c) {
   if (!n) return;
   judge(n, n.c !== c ? 'miss' : Math.abs(n.t - t) <= PERFECT ? 'perfect' : 'good');
 }
+/* 聲音從程式送出到真的聽到有延遲（手機、藍牙耳機尤其明顯）：瀏覽器告訴得到的話，音樂提早送，讓聽到的拍子和畫面對齊 */
+function outLatency() { try { return ac ? Math.min(.35, Math.max(0, (ac.outputLatency || 0) + (ac.baseLatency || 0))) : 0; } catch (e) { return 0; } }
 function update() {
-  const t = now();
+  const t = now(), lat = outLatency();
   const c = $('count');
   c.classList.toggle('hidden', !(state === 'play' && t < -.0001));
   if (t < 0) c.textContent = Math.min(3, Math.ceil(-t));
-  while (G.nextBeat * G.beat < t + .25 && G.nextBeat * G.beat < G.end - 1) {
-    const d = G.nextBeat * G.beat - t; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat, G.song, G.diff);
+  while (G.nextBeat * G.beat < t + .25 + lat && G.nextBeat * G.beat < G.end - 1) {
+    const d = G.nextBeat * G.beat - t - lat; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat, G.song, G.diff);
     G.nextBeat++;
   }
   G.notes.forEach(n => { if (!n.done && t - n.t > GOOD) judge(n, 'miss'); });
@@ -582,6 +587,25 @@ function scene(sh, time) {
   const k = hitting ? 1 - dt / HIT_SEC : 0, lean = side === 'left' ? -1 : side === 'right' ? 1 : 0;
   cx.save(); cx.translate(W / 2, sh - 4 - bob); cx.rotate(lean * .07 * k); cx.scale(1 + .04 * k, 1 - .06 * k);
   cx.drawImage(im, -cw / 2, -ch, cw, ch);
+  cx.restore();
+  taiko(W / 2, sh - 2, Math.min(W * .86, ch * .86), ch * .3, k, lean);   // 角色前面的大鼓：左右手敲下時鼓面亮一下、鼓身彈一下
+}
+/* 太鼓：紅色鼓身＋金色鼓釘＋米色鼓面（顏色跟下面的鼓一致）。k＝剛敲下的力道（1→0），side＝-1 左手／1 右手 */
+function taiko(x, bottom, w, h, k, side) {
+  const rx = w / 2, ry = h * .22, top = bottom - h;
+  cx.save(); cx.translate(x, bottom); cx.scale(1 + .035 * k, 1 - .06 * k); cx.translate(-x, -bottom);
+  cx.fillStyle = '#6b3b1d'; [x - rx * .62, x + rx * .62 - h * .16].forEach(lx => { cx.beginPath(); cx.roundRect(lx, bottom - h * .16, h * .16, h * .16, 3); cx.fill(); });   // 兩隻鼓腳
+  const g = cx.createLinearGradient(0, top, 0, bottom); g.addColorStop(0, '#e0352b'); g.addColorStop(1, '#a8231b');
+  cx.beginPath(); cx.moveTo(x - rx, top + ry);
+  cx.bezierCurveTo(x - rx * 1.06, top + h * .5, x - rx * .96, bottom - h * .12, x - rx * .88, bottom - h * .14);
+  cx.ellipse(x, bottom - h * .14, rx * .88, ry * .8, 0, Math.PI, 0, true);
+  cx.bezierCurveTo(x + rx * .96, bottom - h * .12, x + rx * 1.06, top + h * .5, x + rx, top + ry);
+  cx.closePath(); cx.fillStyle = g; cx.fill(); cx.lineWidth = 3; cx.strokeStyle = '#7d1a14'; cx.stroke();
+  cx.fillStyle = '#ffd34d';                                                                                   // 一排金色鼓釘
+  for (let i = 0; i < 13; i++) { const a = Math.PI * (i + .5) / 13; cx.beginPath(); cx.arc(x - Math.cos(a) * rx * .96, top + ry + Math.sin(a) * ry * 1.05 + h * .06, Math.max(2, h * .03), 0, 7); cx.fill(); }
+  cx.beginPath(); cx.ellipse(x, top + ry, rx, ry, 0, 0, 7); cx.fillStyle = '#f8ead0'; cx.fill(); cx.lineWidth = 4; cx.strokeStyle = '#ffd34d'; cx.stroke();   // 鼓面
+  cx.beginPath(); cx.ellipse(x, top + ry, rx * .72, ry * .68, 0, 0, 7); cx.strokeStyle = 'rgba(160,110,60,.35)'; cx.lineWidth = 2; cx.stroke();
+  if (k > 0 && side) { cx.beginPath(); cx.ellipse(x + side * rx * .42, top + ry, rx * .32, ry * .55, 0, 0, 7); cx.fillStyle = 'rgba(255,211,77,' + (.75 * k) + ')'; cx.fill(); }
   cx.restore();
 }
 const JUDGE_COLOR = { perfect:'#ffd34d', good:'#7ee0a0', miss:'#b9b6e0' };

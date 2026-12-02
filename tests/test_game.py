@@ -284,6 +284,33 @@ with sync_playwright() as p:
     check(set(pg.eval_on_selector_all('.drum','e=>e.map(x=>x.textContent)'))<=set('bpdtgk') and '拼音跑' in txt(pg,'.note'), '切回拼音：鼓與說明都換回來')
     check(not errs, '沒有程式錯誤 %s'%errs); b.close()
 
+
+    print('== 節奏對齊小節、聲音延遲補償、角色前面的鼓')
+    b, pg, errs = fresh(p)
+    r = pg.evaluate("""() => { const out = []; for (const d of ['slow','normal','fast']) for (let si = 0; si < 3; si++) { const beat = 60 / __pp.songOf(d, si).bpm;
+      for (let k = 0; k < 40; k++) { const n = __pp.buildChart(['b','p'], d, si); let last = -9, bad = 0, groups = 0, onGrid = true;
+        n.forEach(x => { const u = x.t / beat; if (Math.abs(u * 2 - Math.round(u * 2)) > 1e-6) onGrid = false;
+          if (x.t - last > beat * 1.5) { groups++; if (Math.abs(u / 4 - Math.round(u / 4)) > 1e-6) bad++; } last = x.t; });
+        out.push({ bad, groups, onGrid, head: n.slice(0, 8).map(x => x.c).join('') }); } } return out; }""")
+    check(all(x['bad'] == 0 for x in r), f'每一組音符都從小節第 1 拍開始（9 首歌 × 40 次，共 {sum(x["groups"] for x in r)} 組）')
+    check(all(x['onGrid'] for x in r) and all(x['head'] == 'bbbbpppp' for x in r), '音符都在拍子（或半拍）上，開頭還是 bbbb pppp')
+    b.close()
+    for lat in (0, .12, .3):
+        b, pg, errs = open_page(p, wait=400, extra_init="window.__lat=%s;Object.defineProperty(AudioContext.prototype,'outputLatency',{get(){return window.__lat}});window.__st=[];const _s=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(w){window.__st.push({p:performance.now()/1000,a:this.context.currentTime,w:w});return _s.apply(this,arguments)}" % lat)
+        pg.click('#startBtn'); pg.wait_for_timeout(5200)
+        ph = pg.evaluate("""() => { const G = __pp.G, beat = G.beat; return __st.filter(x => x.p > G.t0 - .1).map(x => { const au = x.p + (x.w - x.a) + (window.__lat || 0) + (AudioContext.prototype.hasOwnProperty('baseLatency') ? 0 : 0); const u = ((au - G.t0) / beat) % 1; return Math.min(u, 1 - u) * beat; }) }""")
+        ok = [x for x in ph if x < .03 or abs(x - .0) < .03]
+        check(len(ph) > 3, f'延遲 {lat}s：有排到音樂（{len(ph)} 個聲音）')
+        check(sum(1 for x in ph if x < .03) >= len(ph) * .5, f'延遲 {lat}s：聽到的重拍落在拍子上（誤差 < 30ms）{[round(x,3) for x in ph[:6]]}')
+        b.close()
+    b, pg, errs = fresh(p, width=390, height=844, wait=500)
+    pg.click('#startBtn'); pg.wait_for_timeout(500)
+    from PIL import Image; import io
+    im = Image.open(io.BytesIO(pg.screenshot())).convert('RGB'); W_, H_ = im.size
+    reds = sum(1 for y in range(300, 415) if (lambda c: c[0] > 150 and c[1] < 90 and c[2] < 90)(im.getpixel((W_ // 2 - 60, y))))
+    check(reds > 8, f'角色前面有一面紅色的鼓（鼓身紅色像素 {reds}）')
+    check(not errs, '沒有程式錯誤 %s' % errs); b.close()
+
     print('== 版面')
     for w,h in ((320,568),(360,620),(390,750),(768,1000),(1280,720),(844,390)):
         b, pg, errs = fresh(p, width=w, height=h, wait=400)
