@@ -155,7 +155,7 @@ const LEVELS = [{id:'bp', letters:['b','p']}, {id:'dt', letters:['d','t']}, {id:
 const PY_H = { zzh:'zh', cch:'ch', sshx:'sh' };
 /* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），每首的樂器、鼓點、音階、旋律都不一樣，名字也對得上曲風。
    旋律每拍一格：第一個數字＝正拍的音，第二個數字（有的話）＝半拍的音。譜面只會在「旋律真的有出聲」的位置放音符，所以一定踩在節奏上。 */
-const DIFFS = { slow:{travel:2.8, eighth:0, gap:.38, lv:0}, normal:{travel:2.3, eighth:.6, gap:.25, lv:1}, fast:{travel:1.8, eighth:1, gap:.14, lv:2} };   // lv＝敲擊點等級：0 只有整拍、1 加半拍、2 全部
+const DIFFS = { slow:{travel:2.8, eighth:0, gap:.38, lv:0}, normal:{travel:2.3, eighth:.6, gap:.25, lv:1}, fast:{travel:1.8, eighth:1, gap:.20, lv:2} };   // lv＝敲擊點等級：0 只有整拍、1 加半拍、2 全部
 const MAJ = [0,2,4,7,9,12,14,16,19,21], MIN = [0,3,5,7,10,12,15,17,19,22];      // 大調／小調五聲音階
 const DIA = [0,2,4,5,7,9,11,12,14,16], MIX = [0,2,4,5,7,9,10,12,14,16];         // 大調七聲、混合利地安（嘉年華）
 const NMIN = [0,2,3,5,7,8,10,12,14,15], HMIN = [0,2,3,5,7,8,11,12,14,15];       // 自然小調、和聲小調（獅子的緊張感）
