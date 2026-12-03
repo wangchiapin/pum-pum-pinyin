@@ -12,7 +12,7 @@ with sync_playwright() as p:
     pg.wait_for_function("Object.keys(__pp.songBuf).length>=1",timeout=15000)
     check(True,'選單背景載入了預設歌 %s'%pg.evaluate("Object.keys(__pp.songBuf)"))
     for d in ('slow','normal','fast'):
-        for si in range(9):
+        for si in range(6):
             pg.click(f'#diffOpts [data-v={d}]'); pg.click(f'#songOpts [data-v="{si}"]'); pg.click('#startBtn')
             pg.wait_for_function("__pp.state==='play'",timeout=15000); pg.wait_for_timeout(100)
             r=pg.evaluate("""()=>{const G=__pp.G, sid=G.song.id, B=__pp.SONG_BEATS[sid]; const n=G.notes;
@@ -24,7 +24,7 @@ with sync_playwright() as p:
     pg.click('#diffOpts [data-v=normal]'); pg.click('#songOpts [data-v="0"]'); pg.evaluate("document.getElementById('songOpts').scrollLeft=0"); pg.wait_for_timeout(300)
     vis=lambda: pg.evaluate("()=>{const b=document.getElementById('songOpts').getBoundingClientRect();return [...document.querySelectorAll('#songOpts .opt')].filter(e=>{const r=e.getBoundingClientRect();return r.left>=b.left-2&&r.right<=b.right+2}).map(e=>+e.dataset.v)}")
     v0=vis(); check(len(v0)==3, '輪播一次看到 3 首 %s'%v0)
-    for _ in range(4): pg.click('#songR'); pg.wait_for_timeout(450)
+    for _ in range(1): pg.click("#songR"); pg.wait_for_timeout(450)
     v1=vis(); check(v1[0]>v0[0], '按右鍵看到後面的歌 %s'%v1)
     pg.click('#songOpts [data-v="%d"]'%v1[-1]); pg.wait_for_timeout(250)
     check(pg.get_attribute('#songOpts [data-v="%d"]'%v1[-1],'aria-pressed')=='true' and vis()[0]==v1[0], '選歌後輪播不跳回去 %s'%vis())
@@ -37,7 +37,7 @@ with sync_playwright() as p:
         c=[pg.evaluate("([d,i])=>{const id=__pp.SONGS[i].id;return __pp.buildChart(['b','p'],d,i,{...__pp.SONG_BEATS[id]}).length}",[d,i]) for d in ('slow','normal','fast')]
         print('  打擊點數',sid,c); check(c[0]<c[1]<=c[2],f'{sid} 難度越高音符越多 {c}')
     # 倒數：用每首歌「最後一段有聲音的 3 秒」，不是靜音；說話泡泡會在歌開始時出現
-    ids=['s1','s2','s3','n1','n2','n3','f1','f2','f3']
+    ids=['s1','s2','s3','n1','n3','f1']
     for sid in ids:
         pg.click('#songOpts [data-v="%d"]'%ids.index(sid)); pg.click('#startBtn'); pg.wait_for_function("__pp.state==='play'",timeout=15000)
         r=pg.evaluate("""id=>{const b=__pp.songBuf[id],e=__pp.leadEnd(id),d=b.getChannelData(0),sr=b.sampleRate;let q=0,n=0;for(let i=Math.floor((e-3)*sr);i<Math.floor(e*sr);i+=4){q+=d[i]*d[i];n++}return {e,dur:b.duration,rms:Math.sqrt(q/n)}}""",sid)
@@ -57,11 +57,11 @@ with sync_playwright() as p:
     pg.click('#pauseBtn'); pg.wait_for_timeout(100); pg.click('#resumeBtn'); pg.wait_for_timeout(200)
     check(pg.evaluate("__pp.state")=='play','暫停後繼續')
     # 瀏覽器解碼的歌 vs ffmpeg 解碼：確認第一拍沒有被偏移
-    smp=pg.evaluate("()=>Array.from(__pp.songBuf['f2'].getChannelData(0).slice(0,44100*6))") if 'f2' in pg.evaluate("Object.keys(__pp.songBuf)") else None
+    smp=pg.evaluate("()=>Array.from(__pp.songBuf['f1'].getChannelData(0).slice(0,44100*6))") if 'f1' in pg.evaluate("Object.keys(__pp.songBuf)") else None
     if smp:
         import numpy as np, subprocess, wave
-        subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','songs','f2.mp3'),'-ac','1','-ar','44100','-t','6','/tmp/f2_44.wav'],check=True)
-        w=wave.open('/tmp/f2_44.wav'); ref=np.frombuffer(w.readframes(w.getnframes()),dtype='<i2')/32768.
+        subprocess.run(['ffmpeg','-y','-v','error','-i',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','songs','f1.mp3'),'-ac','1','-ar','44100','-t','6','/tmp/f1_44.wav'],check=True)
+        w=wave.open('/tmp/f1_44.wav'); ref=np.frombuffer(w.readframes(w.getnframes()),dtype='<i2')/32768.
         x=np.array(smp); n=min(len(x),len(ref)); c=np.correlate(x[:n],ref[:n],'full'); lag=np.argmax(c)-(n-1)
         check(abs(lag)<=2, f'瀏覽器解碼和 ffmpeg 解碼的歌時間一致（差 {lag} 個取樣，約 {lag/44.1:.1f} 毫秒）')
     b.close()

@@ -62,12 +62,12 @@ with sync_playwright() as p:
 
     print('== 選歌：3 難度 × 3 首，打擊點貼著節奏')
     info = pg.evaluate("__pp.SONGS.map(s=>({id:s.id,bpm:s.bpm,n:s.mel.length,bad:s.mel.some(x=>!/^[0-9][0-9]?$/.test(x))}))")
-    check(len(info)==9, '9 首歌，每個難度都能選')
-    ids = [s['id'] for s in info]; check(len(set(ids))==9, '9 首都不同')
+    check(len(info)==6, '6 首歌，每個難度都能選')
+    ids = [s['id'] for s in info]; check(len(set(ids))==6, '6 首都不同')
     check(all(s['n']==16 and not s['bad'] for s in info), '旋律每首 16 拍、格式正確')
-    bp = [s['bpm'] for s in info]; check(len(set(bp))==9, '每首速度不同 %s'%bp)
+    bp = [s['bpm'] for s in info]; check(len(set(bp))==6, '每首速度不同 %s'%bp)
     for d in ('slow','normal','fast'):
-        for si in range(9):
+        for si in range(6):
             r = pg.evaluate("""([d,si]) => { const so=__pp.songOf(d,si), beat=60/so.bpm, res=[];
                for (let k=0;k<60;k++){ const n=__pp.buildChart(['b','p','d','t'],d,si);
                  res.push(n.every((x,i)=>{ const q=x.t/beat, r=Math.round(q*2)/2; if(Math.abs(q-r)>1e-6) return false;
@@ -76,20 +76,20 @@ with sync_playwright() as p:
             check(all(r), f'{d}{si+1} 每個音符都在拍上、半拍只在旋律有半拍音的地方')
     cnt = {d: pg.evaluate("d=>__pp.buildChart(['b','p'],d,0).length", d) for d in ('slow','normal','fast')}
     for d in ('slow','normal','fast'):
-        for si in range(9):
+        for si in range(6):
             pg.click(f'#diffOpts [data-v={d}]'); pg.click(f'#songOpts [data-v="{si}"]'); pg.click('#startBtn'); pg.wait_for_timeout(120)
             bpm = pg.evaluate("__pp.G.song.bpm"); check(abs(60/pg.evaluate("__pp.G.beat")-bpm)<1e-6 and pg.evaluate("__pp.G.song.id")==info[si]['id'], f'{d}{si+1} 開始時用對的歌 {bpm} bpm')
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
-    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).song")==8, '記住選的歌')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).song")==5, '記住選的歌')
     pg.click('#diffOpts [data-v=slow]'); names = pg.eval_on_selector_all('#songOpts .opt','e=>e.map(x=>x.textContent)')
-    check(len(names)==9 and '廟會出發' in names[0] and '75' in names[0], '換難度，9 首歌都還在 %s'%names)
+    check(len(names)==6 and '廟會出發' in names[0] and '♩' not in ''.join(names), '換難度，6 首歌都還在 %s'%names)
     pg.evaluate("window.__beats=[]"); pg.click('#startBtn'); pg.wait_for_timeout(100)
     check(pg.evaluate("__pp.G.diff")=='slow', '簡單難度')
     pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
     # 舊版存檔（只有 speed）要接得起來
     pg.evaluate("localStorage['pumpum.prefs']=JSON.stringify({level:'dt',speed:'fast',voice:false})"); pg.reload(); pg.wait_for_timeout(400)
     check(pg.get_attribute('#diffOpts [data-v=fast]','aria-pressed')=='true' and pg.get_attribute('#songOpts [data-v="0"]','aria-pressed')=='true', '舊存檔 speed → 難度')
-    pg.evaluate("localStorage['pumpum.prefs']=JSON.stringify({level:'dt',diff:'zzz',song:9,voice:true})"); pg.reload(); pg.wait_for_timeout(400)
+    pg.evaluate("localStorage['pumpum.prefs']=JSON.stringify({level:'dt',diff:'zzz',song:6,voice:true})"); pg.reload(); pg.wait_for_timeout(400)
     check(pg.get_attribute('#diffOpts [data-v=normal]','aria-pressed')=='true' and pg.get_attribute('#songOpts [data-v="0"]','aria-pressed')=='true', '壞存檔回到預設')
     check(not errs, '沒有錯誤 %s'%errs); b.close()
 
@@ -298,12 +298,12 @@ with sync_playwright() as p:
 
     print('== 節奏對齊小節、聲音延遲補償、角色前面的鼓')
     b, pg, errs = fresh(p)
-    r = pg.evaluate("""() => { const out = []; for (const d of ['slow','normal','fast']) for (let si = 0; si < 9; si++) { const beat = 60 / __pp.songOf(d, si).bpm;
+    r = pg.evaluate("""() => { const out = []; for (const d of ['slow','normal','fast']) for (let si = 0; si < 6; si++) { const beat = 60 / __pp.songOf(d, si).bpm;
       for (let k = 0; k < 40; k++) { const n = __pp.buildChart(['b','p'], d, si); let last = -9, bad = 0, groups = 0, onGrid = true;
         n.forEach(x => { const u = x.t / beat; if (Math.abs(u * 2 - Math.round(u * 2)) > 1e-6) onGrid = false;
           if (x.t - last > beat * 1.5) { groups++; if (Math.abs(u / 4 - Math.round(u / 4)) > 1e-6) bad++; } last = x.t; });
         out.push({ bad, groups, onGrid, head: n.slice(0, 8).map(x => x.c).join('') }); } } return out; }""")
-    check(all(x['bad'] == 0 for x in r), f'每一組音符都從小節第 1 拍開始（9 首歌 × 40 次，共 {sum(x["groups"] for x in r)} 組）')
+    check(all(x['bad'] == 0 for x in r), f'每一組音符都從小節第 1 拍開始（6 首歌 × 40 次，共 {sum(x["groups"] for x in r)} 組）')
     check(all(x['onGrid'] for x in r) and all(x['head'] == 'bbbbpppp' for x in r), '音符都在拍子（或半拍）上，開頭還是 bbbb pppp')
     b.close()
     for lat in (0, .12, .3):
