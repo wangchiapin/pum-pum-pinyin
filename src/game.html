@@ -299,7 +299,7 @@ function playLead(t) {            // 倒數：放一小段又小聲又悶的歌�
 }
 function playSongFrom(t) {          // t＝遊戲時間（負的＝還在倒數）。音樂提早 outLatency 送出，聽到的拍子才跟畫面對齊
   if (!ac || !G || !G.real) return;
-  try { if (t < -.5) playLead(t); } catch (e) {}
+  try { if (t < -.5 && !(SONG_BEATS[G.song.id] && SONG_BEATS[G.song.id].noLead)) playLead(t); } catch (e) {}   // 自己有過場的歌（noLead）不放倒數悶音樂
   try {
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = songBuf[G.song.id]; g.gain.value = .35; s.connect(g); g.connect(ac.destination);
     let off = t + outLatency(), when = 0; if (off < 0) { when = -off; off = 0; }

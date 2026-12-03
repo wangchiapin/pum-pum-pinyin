@@ -43,6 +43,7 @@ with sync_playwright() as p:
         r=pg.evaluate("""id=>{const b=__pp.songBuf[id],e=__pp.leadEnd(id),d=b.getChannelData(0),sr=b.sampleRate;let q=0,n=0;for(let i=Math.floor((e-3)*sr);i<Math.floor(e*sr);i+=4){q+=d[i]*d[i];n++}return {e,dur:b.duration,rms:Math.sqrt(q/n)}}""",sid)
         check(10<r['e']<=r['dur']+.01 and r['rms']>.03, f"{sid} 倒數音樂：取 {r['e']-3:.1f}～{r['e']:.1f} 秒（全長 {r['dur']:.1f}），音量 {r['rms']:.2f}")
         pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    check(pg.evaluate("__pp.SONG_BEATS.n1.noLead===true && !__pp.SONG_BEATS.n3.noLead"), '舞龍舞獅自己有過場，不放倒數悶音樂；其他歌照放')
     pg.click('#startBtn'); pg.wait_for_function("__pp.state==='play'"); pg.evaluate("__pp.G.t0=performance.now()/1000-.2"); pg.wait_for_timeout(150)
     check(pg.evaluate("__pp.G.say&&__pp.G.say.k")=='sayStart', '歌開始：人物說「一起跟著唸吧！」')
     pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
