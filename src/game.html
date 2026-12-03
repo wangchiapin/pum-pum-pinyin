@@ -405,7 +405,10 @@ function buildChart(letters, diff, songIdx, real) {
   const sp = DIFFS[diff], song = songOf(diff, songIdx || 0), notes = [], pick = () => letters[rnd(letters.length)];
   const two = () => { const a = pick(); let b = pick(); while (b === a) b = pick(); return [a, b]; };
   if (real && real.taps) {                            // 有「真人敲出來的打擊點」：照著敲的位置放音符，沒敲的長音段落就留白
-    const ts = []; real.taps.forEach((x, k) => { if (real.tl && real.tl[k] > sp.lv) return; if (!ts.length || x - ts[ts.length - 1] >= sp.gap) ts.push(x); });
+    const cand = []; real.taps.forEach((x, k) => { const l = real.tl ? real.tl[k] : 0; if (l <= sp.lv) cand.push({ x, l }); });
+    cand.sort((p, q) => p.l - q.l || p.x - q.x);   // 整拍（簡單那批）優先留下，太近的半拍／細拍才被丟掉，所以簡單的點在每個難度一定都有
+    const kept = []; cand.forEach(o => { if (!kept.some(y => Math.abs(y - o.x) < sp.gap)) kept.push(o.x); });
+    const ts = kept.sort((p, q) => p - q);
     const a0 = ts[0], span = ts[ts.length - 1] - a0 || 1;
     for (let i = 0; i + 3 < ts.length + 3; i += 4) {
       const part = (ts[i] - a0) / span; let seq;
