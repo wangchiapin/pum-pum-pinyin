@@ -12,7 +12,7 @@ with sync_playwright() as p:
     pg.wait_for_function("Object.keys(__pp.songBuf).length>=1",timeout=15000)
     check(True,'選單背景載入了預設歌 %s'%pg.evaluate("Object.keys(__pp.songBuf)"))
     for d in ('slow','normal','fast'):
-        for si in range(3):
+        for si in range(9):
             pg.click(f'#diffOpts [data-v={d}]'); pg.click(f'#songOpts [data-v="{si}"]'); pg.click('#startBtn')
             pg.wait_for_function("__pp.state==='play'",timeout=15000); pg.wait_for_timeout(100)
             r=pg.evaluate("""()=>{const G=__pp.G, sid=G.song.id, B=__pp.SONG_BEATS[sid]; const n=G.notes;
@@ -20,6 +20,22 @@ with sync_playwright() as p:
               return {real:!!G.real, sid, end:G.end, dur:B.dur, last:n[n.length-1].t, first:n[0].t, n:n.length, onBeat, srcs:0, bpm:G.real&&Math.round(60/G.beat)}}""")
             check(r['real'] and r['onBeat'] and r['last']<r['end']-1.5 and r['first']>=0, f"{d}{si+1} {r['sid']} 真歌：{r['n']} 個音符都在拍子上，首 {r['first']:.2f}s 末 {r['last']:.1f}s / 全長 {r['end']:.1f}s，{r['bpm']}bpm")
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    # 輪播：一次看到 3 首，左右鍵可以捲動
+    pg.click('#diffOpts [data-v=normal]'); pg.click('#songOpts [data-v="0"]'); pg.evaluate("document.getElementById('songOpts').scrollLeft=0"); pg.wait_for_timeout(300)
+    vis=lambda: pg.evaluate("()=>{const b=document.getElementById('songOpts').getBoundingClientRect();return [...document.querySelectorAll('#songOpts .opt')].filter(e=>{const r=e.getBoundingClientRect();return r.left>=b.left-2&&r.right<=b.right+2}).map(e=>+e.dataset.v)}")
+    v0=vis(); check(len(v0)==3, '輪播一次看到 3 首 %s'%v0)
+    for _ in range(4): pg.click('#songR'); pg.wait_for_timeout(450)
+    v1=vis(); check(v1[0]>v0[0], '按右鍵看到後面的歌 %s'%v1)
+    pg.click('#songOpts [data-v="%d"]'%v1[-1]); pg.wait_for_timeout(250)
+    check(pg.get_attribute('#songOpts [data-v="%d"]'%v1[-1],'aria-pressed')=='true' and vis()[0]==v1[0], '選歌後輪播不跳回去 %s'%vis())
+    for _ in range(8):
+        if pg.evaluate("document.getElementById('songL').disabled"): break
+        pg.click('#songL'); pg.wait_for_timeout(450)
+    check(pg.evaluate("document.getElementById('songL').disabled"), '捲到最左，左鍵停用')
+    # 各難度打擊點數量
+    for sid,i in (('s1',0),('s2',1)):
+        c=[pg.evaluate("([d,i])=>{const id=__pp.SONGS[i].id;return __pp.buildChart(['b','p'],d,i,{...__pp.SONG_BEATS[id]}).length}",[d,i]) for d in ('slow','normal','fast')]
+        print('  打擊點數',sid,c); check(c[0]<c[1]<=c[2],f'{sid} 難度越高音符越多 {c}')
     # 整局跑完：歌播完進度滿格
     pg.click('#diffOpts [data-v=fast]'); pg.click('#songOpts [data-v="1"]'); pg.click('#startBtn'); pg.wait_for_function("__pp.state==='play'")
     pg.evaluate("__pp.G.t0 = performance.now()/1000 - (__pp.G.end-1)"); pg.wait_for_timeout(1800)

@@ -41,7 +41,7 @@ with sync_playwright() as p:
         check(all(x['ok'] and x['both']==2 and 55 < x['last'] < 60 for x in r), sp+' 音符合法、約 60 秒')
         check(all(x['head']=='bbbbpppp' for x in r), sp+' 開頭是 bbbb pppp')
         check(any(x['eighth'] for x in r) == (sp!='slow'), sp+' 半拍只在普通／快')
-    lens = {sp: pg.evaluate("__pp.buildChart(['b','p'],'%s').length"%sp) for sp in ('slow','normal','fast')}
+    lens = {sp: pg.evaluate("__pp.buildChart(['b','p'],'%s',8).length"%sp) for sp in ('slow','normal','fast')}
     check(lens['slow'] < lens['normal'] < lens['fast'], '速度越快音符越多 %s'%lens)
     r3 = pg.evaluate("Array.from({length:100},()=>{const n=__pp.buildChart(['s','sh','x'],'normal'); return {head:n.slice(0,12).map(x=>x.c).join(','), all:new Set(n.map(x=>x.c)).size, ok:n.every(x=>['s','sh','x'].includes(x.c))}})")
     check(all(x['ok'] and x['all']==3 and x['head']=='s,s,s,s,sh,sh,sh,sh,x,x,x,x' for x in r3), '三個音的關卡：前面每個音各一小節，之後三個音都會出現')
@@ -61,13 +61,13 @@ with sync_playwright() as p:
     check(not errs, '沒有錯誤 %s'%errs)
 
     print('== 選歌：3 難度 × 3 首，打擊點貼著節奏')
-    info = pg.evaluate("Object.fromEntries(Object.entries(__pp.SONGS).map(([d,a])=>[d,a.map(s=>({id:s.id,bpm:s.bpm,n:s.mel.length,bad:s.mel.some(x=>!/^[0-9][0-9]?$/.test(x))}))]))")
-    check(all(len(info[d])==3 for d in ('slow','normal','fast')), '每個難度 3 首')
-    ids = [s['id'] for d in info for s in info[d]]; check(len(set(ids))==9, '9 首都不同')
-    check(all(s['n']==16 and not s['bad'] for d in info for s in info[d]), '旋律每首 16 拍、格式正確')
-    bp = [s['bpm'] for d in ('slow','normal','fast') for s in info[d]]; check(bp==sorted(bp) and len(set(bp))==9, '越難越快、每首速度不同 %s'%bp)
+    info = pg.evaluate("__pp.SONGS.map(s=>({id:s.id,bpm:s.bpm,n:s.mel.length,bad:s.mel.some(x=>!/^[0-9][0-9]?$/.test(x))}))")
+    check(len(info)==9, '9 首歌，每個難度都能選')
+    ids = [s['id'] for s in info]; check(len(set(ids))==9, '9 首都不同')
+    check(all(s['n']==16 and not s['bad'] for s in info), '旋律每首 16 拍、格式正確')
+    bp = [s['bpm'] for s in info]; check(len(set(bp))==9, '每首速度不同 %s'%bp)
     for d in ('slow','normal','fast'):
-        for si in range(3):
+        for si in range(9):
             r = pg.evaluate("""([d,si]) => { const so=__pp.songOf(d,si), beat=60/so.bpm, res=[];
                for (let k=0;k<60;k++){ const n=__pp.buildChart(['b','p','d','t'],d,si);
                  res.push(n.every((x,i)=>{ const q=x.t/beat, r=Math.round(q*2)/2; if(Math.abs(q-r)>1e-6) return false;
@@ -76,13 +76,13 @@ with sync_playwright() as p:
             check(all(r), f'{d}{si+1} 每個音符都在拍上、半拍只在旋律有半拍音的地方')
     cnt = {d: pg.evaluate("d=>__pp.buildChart(['b','p'],d,0).length", d) for d in ('slow','normal','fast')}
     for d in ('slow','normal','fast'):
-        for si in range(3):
+        for si in range(9):
             pg.click(f'#diffOpts [data-v={d}]'); pg.click(f'#songOpts [data-v="{si}"]'); pg.click('#startBtn'); pg.wait_for_timeout(120)
-            bpm = pg.evaluate("__pp.G.song.bpm"); check(abs(60/pg.evaluate("__pp.G.beat")-bpm)<1e-6 and pg.evaluate("__pp.G.song.id")==info[d][si]['id'], f'{d}{si+1} 開始時用對的歌 {bpm} bpm')
+            bpm = pg.evaluate("__pp.G.song.bpm"); check(abs(60/pg.evaluate("__pp.G.beat")-bpm)<1e-6 and pg.evaluate("__pp.G.song.id")==info[si]['id'], f'{d}{si+1} 開始時用對的歌 {bpm} bpm')
             pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
-    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).song")==2, '記住選的歌')
+    check(pg.evaluate("JSON.parse(localStorage['pumpum.prefs']).song")==8, '記住選的歌')
     pg.click('#diffOpts [data-v=slow]'); names = pg.eval_on_selector_all('#songOpts .opt','e=>e.map(x=>x.textContent)')
-    check(len(names)==3 and '廟會出發' in names[0] and '75' in names[0], '換難度，歌單跟著換 %s'%names)
+    check(len(names)==9 and '廟會出發' in names[0] and '75' in names[0], '換難度，9 首歌都還在 %s'%names)
     pg.evaluate("window.__beats=[]"); pg.click('#startBtn'); pg.wait_for_timeout(100)
     check(pg.evaluate("__pp.G.diff")=='slow', '簡單難度')
     pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
@@ -298,7 +298,7 @@ with sync_playwright() as p:
 
     print('== 節奏對齊小節、聲音延遲補償、角色前面的鼓')
     b, pg, errs = fresh(p)
-    r = pg.evaluate("""() => { const out = []; for (const d of ['slow','normal','fast']) for (let si = 0; si < 3; si++) { const beat = 60 / __pp.songOf(d, si).bpm;
+    r = pg.evaluate("""() => { const out = []; for (const d of ['slow','normal','fast']) for (let si = 0; si < 9; si++) { const beat = 60 / __pp.songOf(d, si).bpm;
       for (let k = 0; k < 40; k++) { const n = __pp.buildChart(['b','p'], d, si); let last = -9, bad = 0, groups = 0, onGrid = true;
         n.forEach(x => { const u = x.t / beat; if (Math.abs(u * 2 - Math.round(u * 2)) > 1e-6) onGrid = false;
           if (x.t - last > beat * 1.5) { groups++; if (Math.abs(u / 4 - Math.round(u / 4)) > 1e-6) bad++; } last = x.t; });
