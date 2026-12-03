@@ -70,7 +70,7 @@ h1{font-size:34px;color:#ffd34d;letter-spacing:2px;text-align:center;line-height
 .main{background:#ffd34d;color:#3a1a00;border-radius:28px;padding:12px 24px;font-size:19px;font-weight:700;min-width:240px}
 .ghost{border:2px solid #fff;border-radius:28px;padding:9px 24px;font-size:16px;min-width:240px}
 .copy{font-size:10px;color:#9895c4;text-align:center}
-#count{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:80px;font-weight:800;color:#ffd34d;pointer-events:none;text-shadow:0 3px 0 #000}
+#count{display:none!important;position:absolute;left:0;right:0;top:34%;text-align:center;font-size:80px;font-weight:800;color:#ffd34d;pointer-events:none;text-shadow:0 3px 0 #000}
 table{border-collapse:collapse;font-size:15px;text-align:center}
 td,th{padding:3px 14px;border-bottom:1px solid #4d4a90}
 th{color:#cfccf2;font-weight:400;font-size:12px}
@@ -248,7 +248,10 @@ const T = {
   diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
   slow:['簡單','简单','Fácil','Easy'], normal:['普通','普通','Normal','Normal'], fast:['困難','困难','Difícil','Hard'],
   language:['語言','语言','Idioma','Language'],
-  symbol:['顯示','显示','Mostrar','Show'], clearTag:['過關','过关','Meta','Goal'],
+  symbol:['顯示','显示','Mostrar','Show'],
+  sayStart:['一起跟著唸吧！','一起跟着念吧！','¡Vamos a leer juntos!','Let\'s read together!'], sayRead:['跟著唸！','跟着念！','¡Repite conmigo!','Say it with me!'], sayOut:['唸出來！','念出来！','¡Dilo en voz alta!','Say it out loud!'],
+  sayGo:['加油！','加油！','¡Ánimo!','You can do it!'], sayKeep:['繼續努力！','继续努力！','¡Sigue esforzándote!','Keep trying!'],
+  clearTag:['過關','过关','Meta','Goal'],
   start:['開始','开始','Empezar','Start'],
   paused:['暫停','暂停','Pausa','Paused'], resume:['繼續','继续','Continuar','Resume'], restart:['重新開始','重新开始','Reiniciar','Restart'],
   menu:['主選單','主选单','Menú principal','Main menu'], again:['再玩一次','再玩一次','Jugar otra vez','Play again'],
@@ -342,8 +345,23 @@ function loadSong(id) {
   });
 }
 const realSong = song => SONG_BEATS[song.id] && songBuf[song.id] ? SONG_BEATS[song.id] : null;
+const leadCache = {};
+function leadEnd(id) {            // 每首歌「最後一段還聽得到聲音」的結束時間（結尾通常是漸弱到靜音，不能用最後 3 秒）
+  if (leadCache[id] != null) return leadCache[id];
+  const b = songBuf[id], d = b.getChannelData(0), st = Math.floor(b.sampleRate * .05); let e = b.duration;
+  for (let i = Math.floor(d.length / st) - 1; i >= 0; i--) { let q = 0; for (let k = i * st; k < (i + 1) * st; k += 4) q += d[k] * d[k]; if (Math.sqrt(q / (st / 4)) > .03) { e = (i + 1) * st / b.sampleRate; break; } }
+  return leadCache[id] = e;
+}
+function playLead(t) {            // 倒數：放一小段又小聲又悶的歌（最後一段有聲音的 3 秒），在歌正式開始前收掉，歌本身的時間完全不動
+  const buf = songBuf[G.song.id], songAt = -t - outLatency(), dur = Math.min(3, songAt - .12); if (dur < .4) return;
+  const e = leadEnd(G.song.id), s0 = Math.max(0, e - dur), at = ac.currentTime + Math.max(0, songAt - .1 - dur);
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; f.type = 'lowpass'; f.frequency.value = 650;
+  g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.11, at + Math.min(.35, dur * .3)); g.gain.setValueAtTime(.11, at + Math.max(.4, dur - .5)); g.gain.exponentialRampToValueAtTime(.0001, at + dur);
+  s.connect(f); f.connect(g); g.connect(ac.destination); s.start(at, s0, dur); music.push(s);
+}
 function playSongFrom(t) {          // t＝遊戲時間（負的＝還在倒數）。音樂提早 outLatency 送出，聽到的拍子才跟畫面對齊
   if (!ac || !G || !G.real) return;
+  try { if (t < -.5) playLead(t); } catch (e) {}
   try {
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = songBuf[G.song.id]; g.gain.value = .35; s.connect(g); g.connect(ac.destination);
     let off = t + outLatency(), when = 0; if (off < 0) { when = -off; off = 0; }
@@ -544,7 +562,7 @@ function begin() {
   beast = pickBeast();
   G = { level: level.id, diff: prefs.diff, songIdx: prefs.song, song, real, letters, notes, beat: real ? 60 / real.bpm : 60 / song.bpm, travel: sp.travel, nextBeat: 0,
         end: real ? real.dur : notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
-        score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [-9, -9], beast,
+        score: 0, missRun: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [-9, -9], beast,
         per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
   state = 'play'; show(null); buildDrums(letters); playSongFrom(-3.2);
   $('pauseBtn').classList.remove('hidden');
@@ -563,9 +581,9 @@ function hud() {
 }
 function judge(n, kind) {
   n.done = kind; const p = G.per[n.c]; p.all++;
-  if (kind === 'miss') { G.miss++; G.combo = 0; G.points = Math.max(0, G.points - 1.5); }
+  if (kind === 'miss') { G.miss++; G.combo = 0; G.points = Math.max(0, G.points - 1.5); if (++G.missRun === 2) G.say = { k: 'sayGo', t: now() }; }
   else {
-    p.hit++; G[kind]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+    G.missRun = 0; p.hit++; G[kind]++; G.combo++; if (G.combo >= 10 && G.combo % 20 === 10) G.say = { k: (G.sayAlt = !G.sayAlt) ? 'sayRead' : 'sayOut', t: now() }; G.maxCombo = Math.max(G.maxCombo, G.combo);
     G.score += (kind === 'perfect' ? 300 : 100) + Math.min(G.combo, 50) * 2;
     G.points += kind === 'perfect' ? 1 : .6;
     G.fx.push({ type: 'fly', c: n.c, t: now() });
@@ -593,6 +611,8 @@ function update() {
   const c = $('count');
   c.classList.toggle('hidden', !(state === 'play' && t < -.0001)); songBar();
   if (t < 0) c.textContent = Math.min(3, Math.ceil(-t));
+  else if (!G.startSaid) { G.startSaid = 1; G.say = { k: 'sayStart', t }; }
+  if (t > G.end / 2 && !G.halfSaid) { G.halfSaid = 1; if (gaugeValue() < PASS) G.say = { k: 'sayKeep', t }; }
   while (!G.real && G.nextBeat * G.beat < t + .25 + lat && G.nextBeat * G.beat < G.end - 1) {
     const d = G.nextBeat * G.beat - t - lat; if (d > -.05) playBeat(G.nextBeat, Math.max(0, d), G.beat, G.song, G.diff);
     G.nextBeat++;
@@ -761,10 +781,33 @@ function taiko(x, bottom, w, h, k, side) {
   cx.restore();
 }
 const JUDGE_COLOR = { perfect:'#ffd34d', good:'#7ee0a0', miss:'#b9b6e0' };
+/* 人物說話：左邊外語、右邊中文（語言跟設定走；純中文只顯示右邊中文），沒有聲音 */
+function speech(sy, sh) {
+  const age = now() - sy.t, a = Math.min(1, age / .15, (1.6 - age) / .25), fs = Math.max(13, Math.min(20, W / 21)), maxW = Math.min(W * .36, 190);
+  const bubble = (txt, side) => {
+    cx.font = '800 ' + fs + 'px system-ui,"Noto Sans TC",sans-serif';
+    const words = txt.split(/(?<=[\s])|(?<=[，、！？])/), lines = []; let cur = '';
+    words.forEach(w => { if (cx.measureText(cur + w).width > maxW - 20 && cur) { lines.push(cur.trim()); cur = w; } else cur += w; }); if (cur.trim()) lines.push(cur.trim());
+    const w = Math.min(maxW, Math.max(...lines.map(l => cx.measureText(l).width)) + 22), h = lines.length * fs * 1.25 + 16;
+    const x = side < 0 ? Math.max(6, W * .5 - Math.min(W * .27, 150) - w) : Math.min(W - w - 6, W * .5 + Math.min(W * .27, 150)), y = Math.max(8, sh * .08);
+    cx.save(); cx.globalAlpha = a; cx.translate(0, (1 - a) * 8);
+    cx.beginPath(); cx.roundRect(x, y, w, h, 14); const tx = side < 0 ? x + w : x; cx.moveTo(tx, y + h * .55 - 7); cx.lineTo(tx - side * 10, y + h * .55); cx.lineTo(tx, y + h * .55 + 7);
+    cx.fillStyle = 'rgba(255,255,255,.94)'; cx.fill(); cx.lineWidth = 3; cx.strokeStyle = '#ffd34d'; cx.stroke();
+    cx.fillStyle = '#3a1a00'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; lines.forEach((l, i) => cx.fillText(l, x + w / 2, y + 8 + fs * .62 + i * fs * 1.25)); cx.textBaseline = 'alphabetic'; cx.restore();
+  };
+  if (other(sy.k)) bubble(other(sy.k), -1);
+  bubble(zhOf(sy.k), 1);
+}
 function draw() {
   resize(); if (!W || !H) return;
   const laneH = Math.max(72, Math.min(110, H * .27)), sh = H - laneH, time = clock();
   scene(sh, time);
+  if (G && state === 'play' && now() < 0) {       // 倒數：畫在角色上，半透明圓底可以蓋住整個人物（不碰下面的跑道）
+    const tt = now(), n = Math.min(3, Math.ceil(-tt)), fr = 1 - (-tt - Math.floor(-tt)), R = Math.min(sh * .46, W * .32, 170) * (1 + .06 * (1 - fr));
+    circle(W / 2, sh * .5, R, 'rgba(11,10,34,.58)'); cx.beginPath(); cx.arc(W / 2, sh * .5, R, 0, 7); cx.lineWidth = 5; cx.strokeStyle = 'rgba(255,211,77,.9)'; cx.stroke();
+    cx.font = '800 ' + Math.round(R * 1.35) + 'px system-ui,"Noto Sans TC",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.lineWidth = 8; cx.strokeStyle = '#0b0a22'; cx.strokeText(n, W / 2, sh * .5 + R * .06); cx.fillStyle = '#ffd34d'; cx.fillText(n, W / 2, sh * .5 + R * .06); cx.textBaseline = 'alphabetic';
+  }
+  if (G && state !== 'result' && G.say && now() - G.say.t < 1.6 && now() >= G.say.t) speech(G.say, sh);
   box(0, sh, W, laneH, '#0b0a22'); box(0, sh, W, 3, '#ffd34d'); box(0, H - 3, W, 3, '#ffd34d');
   const y = sh + laneH / 2, r = laneH * .32, jx = r + 22;
   cx.beginPath(); cx.arc(jx, y, r + 8, 0, 7); cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.stroke();
@@ -824,7 +867,7 @@ async function renderSong(diff, idx, beats) {   // 測試／試聽用：不真�
   try { for (let i = 0; i < beats; i++) playBeat(i, i * beat, beat, song, diff); const r = await oc.startRendering(); return Array.from(r.getChannelData(0)); }
   finally { ac = saveAc; noiseBuf = saveNoise; music = saveMusic; }
 }
-window.__pp = { songBuf, loadSong, SONG_BEATS, renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
+window.__pp = { leadEnd, songBuf, loadSong, SONG_BEATS, renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
 })();
 </script>
 <script>

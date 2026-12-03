@@ -36,6 +36,16 @@ with sync_playwright() as p:
     for sid,i in (('s1',0),('s2',1)):
         c=[pg.evaluate("([d,i])=>{const id=__pp.SONGS[i].id;return __pp.buildChart(['b','p'],d,i,{...__pp.SONG_BEATS[id]}).length}",[d,i]) for d in ('slow','normal','fast')]
         print('  打擊點數',sid,c); check(c[0]<c[1]<=c[2],f'{sid} 難度越高音符越多 {c}')
+    # 倒數：用每首歌「最後一段有聲音的 3 秒」，不是靜音；說話泡泡會在歌開始時出現
+    ids=['s1','s2','s3','n1','n2','n3','f1','f2','f3']
+    for sid in ids:
+        pg.click('#songOpts [data-v="%d"]'%ids.index(sid)); pg.click('#startBtn'); pg.wait_for_function("__pp.state==='play'",timeout=15000)
+        r=pg.evaluate("""id=>{const b=__pp.songBuf[id],e=__pp.leadEnd(id),d=b.getChannelData(0),sr=b.sampleRate;let q=0,n=0;for(let i=Math.floor((e-3)*sr);i<Math.floor(e*sr);i+=4){q+=d[i]*d[i];n++}return {e,dur:b.duration,rms:Math.sqrt(q/n)}}""",sid)
+        check(10<r['e']<=r['dur']+.01 and r['rms']>.03, f"{sid} 倒數音樂：取 {r['e']-3:.1f}～{r['e']:.1f} 秒（全長 {r['dur']:.1f}），音量 {r['rms']:.2f}")
+        pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
+    pg.click('#startBtn'); pg.wait_for_function("__pp.state==='play'"); pg.evaluate("__pp.G.t0=performance.now()/1000-.2"); pg.wait_for_timeout(150)
+    check(pg.evaluate("__pp.G.say&&__pp.G.say.k")=='sayStart', '歌開始：人物說「一起跟著唸吧！」')
+    pg.click('#pauseBtn'); pg.click('#pauseMenuBtn')
     # 整局跑完：歌播完進度滿格
     pg.click('#diffOpts [data-v=fast]'); pg.click('#songOpts [data-v="1"]'); pg.click('#startBtn'); pg.wait_for_function("__pp.state==='play'")
     pg.evaluate("__pp.G.t0 = performance.now()/1000 - (__pp.G.end-1)"); pg.wait_for_timeout(1800)
