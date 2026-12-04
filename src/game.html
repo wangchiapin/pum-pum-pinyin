@@ -65,6 +65,11 @@ h1{font-size:34px;color:#ffd34d;letter-spacing:2px;text-align:center;line-height
 #songOpts .opt b{font-size:16px}
 .arrow{flex:0 0 30px;height:48px;border-radius:12px;border:2px solid #6c68b4;background:#27245e;font-size:26px;line-height:1;color:#fff}
 .arrow:disabled{opacity:.3}
+.opt.pred[aria-pressed="true"]{background:#e0352b}.opt.pblue[aria-pressed="true"]{background:#2478c4}
+#customBox{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:10px;flex:0 0 auto}
+#pickOpts{grid-template-columns:repeat(5,1fr);gap:6px}
+#pickKeys b{color:#ffd34d}
+.main:disabled{opacity:.45}
 .opt small{font-size:11px;opacity:.75}
 .opt[aria-pressed="true"]{border-color:#ffd34d;background:#a82b24}
 .main{background:#ffd34d;color:#3a1a00;border-radius:28px;padding:12px 24px;font-size:19px;font-weight:700;min-width:240px}
@@ -98,7 +103,8 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
     <h1 data-t="title"></h1>
     <div class="sub" data-t="subtitle"></div>
     <div class="note" data-t="how"></div>
-    <div class="group g2" id="levelOpts"></div>
+    <div class="group g3" id="levelOpts"></div>
+    <div id="customBox" class="hidden"><div class="label" data-t="pick2"></div><div class="group" id="pickOpts"></div><div class="note" id="pickKeys"></div></div>
     <div class="label" data-t="diff"></div>
     <div class="group g3" id="diffOpts"></div>
     <div class="label" data-t="song"></div>
@@ -143,7 +149,6 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 const $ = id => document.getElementById(id);
 /* 唸聲音走「真正的喇叭出口」，不經過靜音鈕的總音量（靜音只關音樂和音效，不關唸出來的字母聲）。要在靜音零件載入之前先拿到。 */
 const REAL_DEST = (() => { try { const d = Object.getOwnPropertyDescriptor((window.BaseAudioContext || window.webkitAudioContext).prototype, 'destination'); return d && d.get; } catch (e) { return null; } })();
-const RED = ['b','d','g','j','z','c','s','x'];   // 紅鼓：不送氣／不捲舌（第一個音）；藍鼓：送氣／捲舌
 /* 拼音／注音顯示：內部一律用 b p d t g k j q x zh ch sh z c s，只有畫出來的字和電腦鍵盤會依設定換（注音鍵位＝標準注音鍵盤：ㄅ1 ㄆQ ㄉ2 ㄊW ㄍE ㄎD） */
 const ZY = { b:'ㄅ', p:'ㄆ', d:'ㄉ', t:'ㄊ', g:'ㄍ', k:'ㄎ', j:'ㄐ', q:'ㄑ', x:'ㄒ', zh:'ㄓ', ch:'ㄔ', sh:'ㄕ', z:'ㄗ', c:'ㄘ', s:'ㄙ' };
 const ZY_KEY = { Digit1:'b', KeyQ:'p', Digit2:'d', KeyW:'t', KeyE:'g', KeyD:'k', KeyR:'j', KeyF:'q', KeyV:'x', Digit5:'zh', KeyT:'ch', KeyG:'sh', KeyY:'z', KeyH:'c', KeyN:'s' };
@@ -151,8 +156,16 @@ const disp = c => prefs.sym === 'zy' ? ZY[c] : c;
 /* 關卡＝只練「外國學生容易搞混的相似音」。letters 的第一個是紅鼓，第二個是藍鼓。 */
 const LEVELS = [{id:'bp', letters:['b','p']}, {id:'dt', letters:['d','t']}, {id:'gk', letters:['g','k']}, {id:'jq', letters:['j','q']},
   {id:'zzh', letters:['z','zh']}, {id:'cch', letters:['c','ch']}, {id:'sshx', letters:['s','sh']}];
-// 電腦拼音版：zh ch sh 都按 h（h 鍵 ＝ 這一關的 zh／ch／sh）；其他音按自己的字母
-const PY_H = { zzh:'zh', cch:'ch', sshx:'sh' };
+// 自選：玩家從有錄音的聲母裡挑兩個，先挑的是紅鼓、後挑的是藍鼓
+const ALL = 'b p d t g k j q x zh ch sh z c s'.split(' ');
+const lvOf = id => id === 'custom' ? { id: 'custom', letters: prefs.custom.slice() } : LEVELS.find(l => l.id === id);
+const curLetters = () => G ? G.letters : lvOf(prefs.level).letters;
+const isRed = c => curLetters()[0] === c;          // 紅鼓＝第一個音，藍鼓＝第二個音
+const levelReady = () => lvOf(prefs.level).letters.length === 2;
+// 電腦拼音版：zh ch sh 按 h；自選同時挑到其中兩個時 h 會撞在一起，改按第一個字母（zh＝z、ch＝c、sh＝s）；其他音按自己的字母
+const RETRO = ['zh','ch','sh'];
+const clash = letters => letters.filter(c => RETRO.includes(c)).length > 1;
+const pyKey = (letters, c) => RETRO.includes(c) ? (clash(letters) ? c[0] : 'h') : c;
 /* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），每首的樂器、鼓點、音階、旋律都不一樣，名字也對得上曲風。
    旋律每拍一格：第一個數字＝正拍的音，第二個數字（有的話）＝半拍的音。譜面只會在「旋律真的有出聲」的位置放音符，所以一定踩在節奏上。 */
 const DIFFS = { slow:{travel:2.8, eighth:0, gap:.38, lv:0}, normal:{travel:2.3, eighth:.6, gap:.25, lv:1}, fast:{travel:1.8, eighth:1, gap:.20, lv:2} };   // lv＝敲擊點等級：0 只有整拍、1 加半拍、2 全部
@@ -179,6 +192,10 @@ const T = {
   title:['咚咚拼音','咚咚拼音','¡Pum Pum Pinyin!','Pum Pum Pinyin!'],
   subtitle:['看拼音，跟著節奏敲鼓','看拼音，跟着节奏敲鼓','Mira el pinyin y toca el tambor al ritmo','Read the pinyin and drum to the beat'],
   how:['拼音跑到圓圈時敲同一面鼓。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. On a computer use the keyboard.'],
+  custom:['自選','自选','Elegir','Custom'],
+  pick2:['選兩個音（先選的是紅鼓）','选两个音（先选的是红鼓）','Elige dos sonidos (el primero es el tambor rojo)','Pick two sounds (the first is the red drum)'],
+  keyLine:['電腦鍵盤：{a}（紅鼓）按 {ka}，{b}（藍鼓）按 {kb}','电脑键盘：{a}（红鼓）按 {ka}，{b}（蓝鼓）按 {kb}','Teclado: {a} (rojo) = tecla {ka}, {b} (azul) = tecla {kb}','Keyboard: {a} (red) = key {ka}, {b} (blue) = key {kb}'],
+  keyClash:['這兩個音本來都按 h，所以這一組改按 {ka} 和 {kb}','这两个音本来都按 h，所以这一组改按 {ka} 和 {kb}','Los dos usarían la h, así que aquí se usan {ka} y {kb}','Both would use h, so this pair uses {ka} and {kb}'],
   voice:['唸出聲音','念出声音','Pronunciar la letra','Say the sound'], on:['開','开','Sí','On'], off:['關','关','No','Off'],
   diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
   slow:['簡單','简单','Fácil','Easy'], normal:['普通','普通','Normal','Normal'], fast:['困難','困难','Difícil','Hard'],
@@ -204,8 +221,8 @@ const other = k => Settings.lang === 'zh' ? '' : T[k][Settings.lang === 'en' ? 3
 function both(k, sep) { const z = zhOf(k), o = other(k); return o && o !== z ? z + (sep || ' · ') + o : z; }
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 
-let prefs = { level:'bp', diff:'normal', song:0, voice:true, sym:'py' };
-try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (LEVELS.some(l => l.id === p.level)) prefs.level = p.level; const d0 = DIFFS[p.diff] ? p.diff : DIFFS[p.speed] ? p.speed : null; if (d0) prefs.diff = d0; if (Number.isInteger(p.song) && p.song >= 0 && p.song < SONGS.length) prefs.song = p.song; if (typeof p.voice === 'boolean') prefs.voice = p.voice; if (p.sym === 'py' || p.sym === 'zy') prefs.sym = p.sym; } catch (e) {}
+let prefs = { level:'bp', diff:'normal', song:0, voice:true, sym:'py', custom:[] };
+try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (Array.isArray(p.custom)) prefs.custom = [...new Set(p.custom)].filter(c => ALL.includes(c)).slice(0, 2); if (p.level === 'custom' || LEVELS.some(l => l.id === p.level)) prefs.level = p.level; const d0 = DIFFS[p.diff] ? p.diff : DIFFS[p.speed] ? p.speed : null; if (d0) prefs.diff = d0; if (Number.isInteger(p.song) && p.song >= 0 && p.song < SONGS.length) prefs.song = p.song; if (typeof p.voice === 'boolean') prefs.voice = p.voice; if (p.sym === 'py' || p.sym === 'zy') prefs.sym = p.sym; } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
 
 /* ───── 聲音（全部用程式產生） ───── */
@@ -463,18 +480,16 @@ let G = null, state = 'menu', raf = 0;
 const clock = () => performance.now() / 1000;
 const now = () => state === 'paused' ? G.pausedAt - G.t0 : clock() - G.t0;
 const show = id => ['startScreen','pauseScreen','resultScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id));
-const levelIndex = id => LEVELS.findIndex(l => l.id === id);
 function levelLabel(id) {
-  const l = LEVELS[levelIndex(id)];
-  return l.letters.map(disp).join(' / ');
+  const l = lvOf(id);
+  return l.letters.length === 2 ? l.letters.map(disp).join(' / ') : zhOf('custom');
 }
 function buildDrums(letters) {
   const box = $('drums'); box.innerHTML = '';
   box.classList.toggle('three', letters.length > 2);
-  const order = letters.map((_, i) => i);
-  order.forEach(i => {
-    const c = letters[i], b = document.createElement('button');
-    b.className = 'drum ' + (RED.includes(c) ? 'red' : 'blue'); b.dataset.c = c; b.setAttribute('aria-label', disp(c));
+  letters.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'drum ' + (i === 0 ? 'red' : 'blue'); b.dataset.c = c; b.setAttribute('aria-label', disp(c));
     b.innerHTML = '<span>' + disp(c) + '</span>';
     b.addEventListener('pointerdown', e => { e.preventDefault(); press(c); });
     b.addEventListener('click', e => { if (e.detail === 0) press(c); });
@@ -483,7 +498,7 @@ function buildDrums(letters) {
 }
 let starting = false;
 function start() {
-  if (starting) return;
+  if (starting || !levelReady()) return;
   audio(); stopMusic();
   const song = songOf(prefs.diff, prefs.song), btn = $('startBtn'), old = btn.textContent;
   const go = () => whenAudioReady(() => { starting = false; btn.disabled = false; btn.textContent = old; begin(); });
@@ -497,7 +512,7 @@ function start() {
 }
 function begin() {
   audio(); stopMusic();
-  const level = LEVELS[levelIndex(prefs.level)], letters = level.letters.slice();
+  const level = lvOf(prefs.level), letters = level.letters.slice();
   const sp = DIFFS[prefs.diff], song = songOf(prefs.diff, prefs.song);
   const real = realSong(song), notes = buildChart(letters, prefs.diff, prefs.song, real);
   beast = pickBeast();
@@ -539,8 +554,8 @@ function press(c) {
   if (!el) return;
   el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 90);
   if (state !== 'play') return;
-  audio(); drumSound(RED.includes(c));
-  const t = now(); G.arm[RED.includes(c) ? 0 : 1] = t;
+  audio(); drumSound(isRed(c));
+  const t = now(); G.arm[isRed(c) ? 0 : 1] = t;
   const n = G.notes.find(x => !x.done && Math.abs(x.t - t) <= GOOD);
   if (!n) return;
   judge(n, n.c !== c ? 'miss' : Math.abs(n.t - t) <= PERFECT ? 'perfect' : 'good');
@@ -574,7 +589,7 @@ function resume() {
 function toMenu() {
   state = 'menu'; stopMusic(); G = null; show('startScreen');
   $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
-  buildDrums(LEVELS[levelIndex(prefs.level)].letters); hud();
+  buildDrums(lvOf(prefs.level).letters); hud();
 }
 function finish() {
   state = 'result'; $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
@@ -613,10 +628,35 @@ function opts(id, list, current, pick) {
 }
 function setShared(k, v) { Settings[k] = v; writeSettings(Settings); if (G) renderResult(); }
 /* 這一關各面鼓對應的電腦按鍵（顯示在說明裡） */
+const keyName = (letters, c) => prefs.sym === 'zy' ? Object.keys(ZY_KEY).find(k => ZY_KEY[k] === c).replace(/^(Digit|Key)/, '') : pyKey(letters, c);
 const keyHint = lv => lv.letters.map(c => {
-  if (prefs.sym === 'zy') { const code = Object.keys(ZY_KEY).find(k => ZY_KEY[k] === c); return ZY[c] + code.replace(/^(Digit|Key)/, ''); }
-  return c + (PY_H[lv.id] === c ? ' = h' : '');
+  const k = keyName(lv.letters, c);
+  if (prefs.sym === 'zy') return ZY[c] + k;
+  return c + (k !== c ? ' = ' + k : '');
 }).join('　');
+/* 自選：挑兩個音的小面板（只有選「自選」時出現），挑好後直接寫出電腦鍵盤按哪個鍵 */
+function renderPicker() {
+  const box = $('customBox'), on = prefs.level === 'custom', L = prefs.custom;
+  box.classList.toggle('hidden', !on); if (!on) return;
+  $('pickOpts').innerHTML = '';
+  ALL.forEach(c => {
+    const b = document.createElement('button'), i = L.indexOf(c);
+    b.className = 'opt' + (i === 0 ? ' pred' : i === 1 ? ' pblue' : ''); b.dataset.v = c; b.innerHTML = '<b>' + disp(c) + '</b>';
+    b.setAttribute('aria-pressed', i >= 0 ? 'true' : 'false');
+    b.addEventListener('click', () => {            // 再點一次＝取消；已經有兩個時點第三個＝重新挑，它變紅鼓
+      prefs.custom = i >= 0 ? L.filter(x => x !== c) : L.length >= 2 ? [c] : L.concat(c);
+      savePrefs(); buildDrums(prefs.custom); hud(); renderMenu();
+    });
+    $('pickOpts').appendChild(b);
+  });
+  const say = (k, o) => { const z = fill(zhOf(k), o), x = Settings.lang === 'zh' ? '' : fill(other(k), o); return z + (x ? '<br>' + x : ''); };
+  let html = '';
+  if (L.length === 2) {
+    const o = { a: disp(L[0]), b: disp(L[1]), ka: keyName(L, L[0]), kb: keyName(L, L[1]) };
+    html = '⌨ ' + say('keyLine', o) + (prefs.sym === 'py' && clash(L) ? '<br><b>' + say('keyClash', o) + '</b>' : '');
+  }
+  $('pickKeys').innerHTML = html;
+}
 function preloadSong() { const sg = songOf(prefs.diff, prefs.song); if (SONG_BEATS[sg.id]) loadSong(sg.id).catch(() => {}); }   // 選好歌就先在背景載入，按開始才不用等
 function songScroll(keep) {   // 選到的歌捲到看得到；左右鍵一次捲一首
   const box = $('songOpts'), cards = box.querySelectorAll('.opt'), cur = cards[prefs.song]; if (!cur) return;
@@ -632,11 +672,14 @@ function renderMenu() {
     if (k === 'title') el.textContent = zhOf(k);
     else if (k === 'subtitle') el.innerHTML = (other('title') ? other('title') + '<br>' : '') + both(k, '<br>');
     else if (k === 'clearTag') el.textContent = both(k, ' ');
-    else if (k === 'how') el.innerHTML = (prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') : both(k, '<br>')) + '<br>⌨ ' + keyHint(LEVELS[levelIndex(prefs.level)]);
+    else if (k === 'how') el.innerHTML = (prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') : both(k, '<br>')) + (levelReady() ? '<br>⌨ ' + keyHint(lvOf(prefs.level)) : '');
     else el.textContent = both(k);
   });
-  opts('levelOpts', LEVELS.map(l => [l.id, '<b>' + levelLabel(l.id) + '</b>']), prefs.level,
-       v => { prefs.level = v; savePrefs(); buildDrums(LEVELS[levelIndex(v)].letters); hud(); });
+  const cust = '<b>' + zhOf('custom') + '</b>' + (Settings.lang === 'zh' ? '' : other('custom'));
+  opts('levelOpts', LEVELS.map(l => [l.id, '<b>' + levelLabel(l.id) + '</b>']).concat([['custom', cust]]), prefs.level,
+       v => { prefs.level = v; savePrefs(); buildDrums(lvOf(v).letters); hud(); });
+  renderPicker();
+  $('startBtn').disabled = starting || !levelReady();
   opts('diffOpts', Object.keys(DIFFS).map(s => [s, both(s, '<br>')]), prefs.diff, v => { prefs.diff = v; savePrefs(); });
   const keepSl = $('songOpts').scrollLeft;
   opts('songOpts', SONGS.map((sg, i) => [i, '<b>' + sg.name[Settings.script === 'simp' ? 1 : 0] + '</b>' + (Settings.lang === 'zh' ? '' : sg.name[Settings.lang === 'en' ? 3 : 2]) + '']), prefs.song, v => { prefs.song = v; savePrefs(); });
@@ -754,7 +797,7 @@ function draw() {
   const y = sh + laneH / 2, r = laneH * .32, jx = r + 22;
   cx.beginPath(); cx.arc(jx, y, r + 8, 0, 7); cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.stroke();
   if (!G) return;
-  const t = now(), letter = (c, x, ly, rr) => { circle(x, ly, rr + 3, '#fff'); circle(x, ly, rr, RED.includes(c) ? '#e0352b' : '#2478c4');
+  const t = now(), letter = (c, x, ly, rr) => { circle(x, ly, rr + 3, '#fff'); circle(x, ly, rr, isRed(c) ? '#e0352b' : '#2478c4');
     cx.fillStyle = '#fff'; cx.font = '700 ' + Math.round(rr * 1.4) + 'px system-ui,"Noto Sans TC",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'alphabetic';
     const m = cx.measureText(disp(c)); cx.fillText(disp(c), x, ly + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); };
   if (state !== 'result') for (let i = G.notes.length - 1; i >= 0; i--) {
@@ -793,13 +836,13 @@ window.addEventListener('keydown', e => {
   if (prefs.sym === 'zy') { const z = ZY_KEY[e.code]; if (z) { e.preventDefault(); press(z); } return; }   // 注音版：按注音鍵盤的位置（看實體按鍵，輸入法開著也行）
   let c = String(e.key).toLowerCase();                       // 注音／拼音輸入法開著時 key 不是字母，改看實體按鍵
   if (!/^[a-z]$/.test(c)) { const m = /^Key([A-Z])$/.exec(e.code); c = m ? m[1].toLowerCase() : ''; }
-  const lv = LEVELS[levelIndex(G && state !== 'menu' ? G.level : prefs.level)];
-  if (c === 'h' && PY_H[lv.id]) c = PY_H[lv.id];
-  if (/^[a-z]+$/.test(c) && lv.letters.includes(c)) { e.preventDefault(); press(c); }
+  const letters = lvOf(G && state !== 'menu' ? G.level : prefs.level).letters;
+  const hit = letters.find(x => pyKey(letters, x) === c);
+  if (hit) { e.preventDefault(); press(hit); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
-window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(G ? G.letters : LEVELS[levelIndex(prefs.level)].letters));
+window.matchMedia('(min-width:700px)').addEventListener('change', () => buildDrums(curLetters()));
 
 renderMenu(); toMenu(); loop();
 async function renderSong(diff, idx, beats) {   // 測試／試聽用：不真的播，離線把前幾拍錄成波形
