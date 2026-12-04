@@ -179,7 +179,6 @@ const T = {
   title:['咚咚拼音','咚咚拼音','¡Pum Pum Pinyin!','Pum Pum Pinyin!'],
   subtitle:['看拼音，跟著節奏敲鼓','看拼音，跟着节奏敲鼓','Mira el pinyin y toca el tambor al ritmo','Read the pinyin and drum to the beat'],
   how:['拼音跑到圓圈時敲同一面鼓。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. On a computer use the keyboard.'],
-  level:['第 {n} 關','第 {n} 关','Nivel {n}','Level {n}'],
   voice:['唸出聲音','念出声音','Pronunciar la letra','Say the sound'], on:['開','开','Sí','On'], off:['關','关','No','Off'],
   diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
   slow:['簡單','简单','Fácil','Easy'], normal:['普通','普通','Normal','Normal'], fast:['困難','困难','Difícil','Hard'],
@@ -516,7 +515,7 @@ function songBar() { $('songFill').style.width = (G && state !== 'menu' ? Math.m
 function hud() {
   songBar();
   const id = G && state !== 'menu' ? G.level : prefs.level;
-  $('lvName').textContent = fill(zhOf('level'), { n: levelIndex(id) + 1 }) + '　' + levelLabel(id);
+  $('lvName').textContent = levelLabel(id);
   $('scoreBox').textContent = G && state !== 'menu' ? G.score.toLocaleString('en-US') : '';
   const v = state === 'menu' ? 0 : gaugeValue();
   $('gaugeFill').style.width = (v * 100).toFixed(1) + '%'; $('gaugeFill').classList.toggle('pass', v >= PASS);
@@ -636,7 +635,7 @@ function renderMenu() {
     else if (k === 'how') el.innerHTML = (prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') : both(k, '<br>')) + '<br>⌨ ' + keyHint(LEVELS[levelIndex(prefs.level)]);
     else el.textContent = both(k);
   });
-  opts('levelOpts', LEVELS.map((l, i) => [l.id, '<b>' + levelLabel(l.id) + '</b>' + fill(zhOf('level'), { n: i + 1 })]), prefs.level,
+  opts('levelOpts', LEVELS.map(l => [l.id, '<b>' + levelLabel(l.id) + '</b>']), prefs.level,
        v => { prefs.level = v; savePrefs(); buildDrums(LEVELS[levelIndex(v)].letters); hud(); });
   opts('diffOpts', Object.keys(DIFFS).map(s => [s, both(s, '<br>')]), prefs.diff, v => { prefs.diff = v; savePrefs(); });
   const keepSl = $('songOpts').scrollLeft;

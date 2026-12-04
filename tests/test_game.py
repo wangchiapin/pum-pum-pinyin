@@ -47,6 +47,7 @@ with sync_playwright() as p:
     check(all(x['ok'] and x['head']=='s,s,s,s,sh,sh,sh,sh' for x in r3), 's/sh 關卡：只出 s、sh，開頭各一小節')
 
     print('== 關卡與難度（真的點按鈕）')
+    check(all('關' not in x for x in pg.locator('#levelOpts .opt').all_inner_texts()) and txt(pg,'#lvName').strip()=='b / p', '讀音選項和左上角不顯示「第幾關」')
     check(pg.locator('#levelOpts .opt').count()==7 and pg.locator('#levelOpts [data-v=mix]').count()==0, '關卡只有 7 個相似音關卡，沒有混合')
     for lv in LV:
         for sp in ('slow','normal','fast'):
