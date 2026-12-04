@@ -11,11 +11,11 @@
 <meta property="og:title" content="咚咚拼音 · ¡Pum Pum Pinyin!">
 <meta property="og:description" content="看拼音、跟節奏敲鼓，練習分辨相似音 · Mira el pinyin y toca el tambor al ritmo">
 <meta property="og:url" content="https://wangchiapin.github.io/pum-pum-pinyin/">
-<meta property="og:image" content="https://wangchiapin.github.io/pum-pum-pinyin/og.jpg">
+<meta property="og:image" content="https://wangchiapin.github.io/pum-pum-pinyin/og.jpg?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" href="apple-touch-icon.png?v=2">
 <style>
 html{color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -74,6 +74,17 @@ h1{font-size:34px;color:#ffd34d;letter-spacing:2px;text-align:center;line-height
 .opt[aria-pressed="true"]{border-color:#ffd34d;background:#a82b24}
 .main{background:#ffd34d;color:#3a1a00;border-radius:28px;padding:12px 24px;font-size:19px;font-weight:700;min-width:240px}
 .ghost{border:2px solid #fff;border-radius:28px;padding:9px 24px;font-size:16px;min-width:240px}
+#nickRow{width:100%;max-width:420px;display:flex;flex-direction:column;gap:3px;flex:0 0 auto}
+#nick{width:100%;font:inherit;font-size:17px;padding:8px 12px;border-radius:12px;border:2px solid #ffd34d;background:#fff;color:#222;text-align:center;-webkit-user-select:text;user-select:text}
+#nickHint{font-size:12px;color:#ffb02e;text-align:center}
+#lbScreen h1 small{display:block;font-size:17px;letter-spacing:0}
+#lbTabs{flex:0 0 auto}
+#lbList{width:100%;max-width:420px;flex:0 0 auto}
+#lbList table{width:100%}
+#lbList td{padding:4px 6px}
+#lbList td.nm{text-align:left;word-break:break-all}
+#lbList tr.me td{color:#ffd34d;font-weight:700}
+#lbMsg{min-height:1.2em}
 .copy{font-size:10px;color:#9895c4;text-align:center}
 #count{display:none!important;position:absolute;left:0;right:0;top:34%;text-align:center;font-size:80px;font-weight:800;color:#ffd34d;pointer-events:none;text-shadow:0 3px 0 #000}
 table{border-collapse:collapse;font-size:15px;text-align:center}
@@ -102,6 +113,7 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
   <section class="screen" id="startScreen">
     <h1 data-t="title"></h1>
     <div class="sub" data-t="subtitle"></div>
+    <div id="nickRow"><input id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done"><div id="nickHint"></div></div>
     <div class="note" data-t="how"></div>
     <div class="group g3" id="levelOpts"></div>
     <div id="customBox" class="hidden"><div class="label" data-t="pick2"></div><div class="group" id="pickOpts"></div><div class="note" id="pickKeys"></div></div>
@@ -109,14 +121,13 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
     <div class="group g3" id="diffOpts"></div>
     <div class="label" data-t="song"></div>
     <div id="songRow"><button class="arrow" id="songL" aria-label="◀">‹</button><div id="songOpts"></div><button class="arrow" id="songR" aria-label="▶">›</button></div>
-    <div class="label" data-t="voice"></div>
-    <div class="group g2" id="voiceOpts"></div>
     <div class="label" data-t="symbol"></div>
     <div class="group g2" id="symOpts"></div>
     <div class="label" data-t="language"></div>
     <div class="group g3" id="langOpts"></div>
     <div class="group g2" id="scriptOpts"></div>
     <button class="main" id="startBtn" data-t="start"></button>
+    <button class="ghost" id="lbBtn" data-t="board"></button>
     <div class="copy">© 2026 @cadadiaunosminutos_ben_chino ｜ 保留所有權利 / Todos los derechos reservados</div>
   </section>
 
@@ -127,12 +138,21 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
     <button class="ghost" id="pauseMenuBtn" data-t="menu"></button>
   </section>
 
+  <section class="screen hidden" id="lbScreen">
+    <h1 data-t="board"></h1>
+    <div class="group g3" id="lbTabs"></div>
+    <div id="lbList"></div>
+    <button class="main" id="lbBack" data-t="back"></button>
+  </section>
+
   <section class="screen hidden" id="resultScreen">
     <h1 id="resTitle"></h1>
     <div id="resScore"></div>
     <table id="resTable"></table>
     <table id="letterTable"></table>
+    <div class="note" id="lbMsg"></div>
     <button class="main" id="againBtn" data-t="again"></button>
+    <button class="ghost" id="resBoardBtn" data-t="board"></button>
     <button class="ghost" id="shareBtn" data-t="share"></button>
     <button class="ghost" id="menuBtn" data-t="menu"></button>
     <div class="note" id="shareMsg"></div>
@@ -190,13 +210,21 @@ const PREF = 'pumpum.prefs';
 /* 每句 [繁, 簡, 西, 英] */
 const T = {
   title:['咚咚拼音','咚咚拼音','¡Pum Pum Pinyin!','Pum Pum Pinyin!'],
-  subtitle:['看拼音，跟著節奏敲鼓','看拼音，跟着节奏敲鼓','Mira el pinyin y toca el tambor al ritmo','Read the pinyin and drum to the beat'],
-  how:['拼音跑到圓圈時敲同一面鼓。電腦可按鍵盤。','拼音跑到圆圈时敲同一面鼓。电脑可按键盘。','Toca el tambor cuando la letra llegue al círculo. En el ordenador usa el teclado.','Hit the matching drum when the letter reaches the circle. On a computer use the keyboard.'],
   custom:['自選','自选','Elegir','Custom'],
+  board:['排行榜','排行榜','Clasificación','Leaderboard'],
+  back:['返回','返回','Volver','Back'],
+  nickPh:['你的暱稱','你的昵称','Tu apodo','Your nickname'],
+  nickNeed:['請先輸入暱稱才能開始','请先输入昵称才能开始','Escribe tu apodo para empezar','Enter a nickname to start'],
+  lbLoading:['讀取中…','读取中…','Cargando…','Loading…'],
+  lbEmpty:['還沒有成績','还没有成绩','Todavía no hay puntuaciones','No scores yet'],
+  lbFail:['讀不到排行榜','读不到排行榜','No se pudo cargar','Could not load'],
+  lbSaving:['成績上傳中…','成绩上传中…','Guardando…','Saving…'],
+  lbSaved:['成績已上榜！','成绩已上榜！','¡Puntuación guardada!','Score saved!'],
+  lbKept:['你的最好成績是 {s}','你的最好成绩是 {s}','Tu mejor puntuación: {s}','Your best: {s}'],
+  lbNoSave:['成績上傳失敗','成绩上传失败','No se pudo guardar','Could not save'],
   pick2:['選兩個音（先選的是紅鼓）','选两个音（先选的是红鼓）','Elige dos sonidos (el primero es el tambor rojo)','Pick two sounds (the first is the red drum)'],
   keyLine:['電腦鍵盤：{a}（紅鼓）按 {ka}，{b}（藍鼓）按 {kb}','电脑键盘：{a}（红鼓）按 {ka}，{b}（蓝鼓）按 {kb}','Teclado: {a} (rojo) = tecla {ka}, {b} (azul) = tecla {kb}','Keyboard: {a} (red) = key {ka}, {b} (blue) = key {kb}'],
   keyClash:['這兩個音本來都按 h，所以這一組改按 {ka} 和 {kb}','这两个音本来都按 h，所以这一组改按 {ka} 和 {kb}','Los dos usarían la h, así que aquí se usan {ka} y {kb}','Both would use h, so this pair uses {ka} and {kb}'],
-  voice:['唸出聲音','念出声音','Pronunciar la letra','Say the sound'], on:['開','开','Sí','On'], off:['關','关','No','Off'],
   diff:['難度','难度','Dificultad','Difficulty'], song:['選歌','选歌','Canción','Song'],
   slow:['簡單','简单','Fácil','Easy'], normal:['普通','普通','Normal','Normal'], fast:['困難','困难','Difícil','Hard'],
   language:['語言','语言','Idioma','Language'],
@@ -221,9 +249,12 @@ const other = k => Settings.lang === 'zh' ? '' : T[k][Settings.lang === 'en' ? 3
 function both(k, sep) { const z = zhOf(k), o = other(k); return o && o !== z ? z + (sep || ' · ') + o : z; }
 const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 
-let prefs = { level:'bp', diff:'normal', song:0, voice:true, sym:'py', custom:[] };
-try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (Array.isArray(p.custom)) prefs.custom = [...new Set(p.custom)].filter(c => ALL.includes(c)).slice(0, 2); if (p.level === 'custom' || LEVELS.some(l => l.id === p.level)) prefs.level = p.level; const d0 = DIFFS[p.diff] ? p.diff : DIFFS[p.speed] ? p.speed : null; if (d0) prefs.diff = d0; if (Number.isInteger(p.song) && p.song >= 0 && p.song < SONGS.length) prefs.song = p.song; if (typeof p.voice === 'boolean') prefs.voice = p.voice; if (p.sym === 'py' || p.sym === 'zy') prefs.sym = p.sym; } catch (e) {}
+let prefs = { level:'bp', diff:'normal', song:0, sym:'py', custom:[] };
+try { const p = JSON.parse(localStorage.getItem(PREF) || '{}'); if (Array.isArray(p.custom)) prefs.custom = [...new Set(p.custom)].filter(c => ALL.includes(c)).slice(0, 2); if (p.level === 'custom' || LEVELS.some(l => l.id === p.level)) prefs.level = p.level; const d0 = DIFFS[p.diff] ? p.diff : DIFFS[p.speed] ? p.speed : null; if (d0) prefs.diff = d0; if (Number.isInteger(p.song) && p.song >= 0 && p.song < SONGS.length) prefs.song = p.song; if (p.sym === 'py' || p.sym === 'zy') prefs.sym = p.sym; } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {} };
+const NAME_KEY = 'pumpum.name';
+const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 14).trim();
+let nick = ''; try { nick = cleanName(localStorage.getItem(NAME_KEY)); } catch (e) {}
 
 /* ───── 聲音（全部用程式產生） ───── */
 let ac = null, noiseBuf = null;
@@ -272,7 +303,6 @@ function loadVoices() {
   });
 }
 function voiceOut(c) {
-  if (!prefs.voice) return;
   const b = voiceBuf[c];
   if (!b || !ac) { say(c); return; }                       // 錄音還沒準備好或載入失敗：改用語音合成
   try {
@@ -425,7 +455,7 @@ function mandarinVoice() {
   } catch (e) { return null; }
 }
 function say(c) {
-  if (!prefs.voice || !window.speechSynthesis || !SAY[c]) return;
+  if (!window.speechSynthesis || !SAY[c]) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(SAY[c]), v = mandarinVoice();
@@ -479,7 +509,7 @@ function buildChart(letters, diff, songIdx, real) {
 let G = null, state = 'menu', raf = 0;
 const clock = () => performance.now() / 1000;
 const now = () => state === 'paused' ? G.pausedAt - G.t0 : clock() - G.t0;
-const show = id => ['startScreen','pauseScreen','resultScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+const show = id => ['startScreen','pauseScreen','resultScreen','lbScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id));
 function levelLabel(id) {
   const l = lvOf(id);
   return l.letters.length === 2 ? l.letters.map(disp).join(' / ') : zhOf('custom');
@@ -498,7 +528,7 @@ function buildDrums(letters) {
 }
 let starting = false;
 function start() {
-  if (starting || !levelReady()) return;
+  if (starting || !levelReady() || !nick) return;
   audio(); stopMusic();
   const song = songOf(prefs.diff, prefs.song), btn = $('startBtn'), old = btn.textContent;
   const go = () => whenAudioReady(() => { starting = false; btn.disabled = false; btn.textContent = old; begin(); });
@@ -523,7 +553,7 @@ function begin() {
   state = 'play'; show(null); buildDrums(letters); playSongFrom(now());
   $('pauseBtn').classList.remove('hidden');
   hud();
-  try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1)); } catch (e) {}
+  try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1), nick); } catch (e) {}
 }
 function gaugeValue() { return G ? Math.min(1, G.points / (G.notes.length * .85)) : 0; }
 function songBar() { $('songFill').style.width = (G && state !== 'menu' ? Math.max(0, Math.min(1, now() / G.end)) * 100 : 0).toFixed(1) + '%'; }   // 歌曲進度：時間到了才會滿，跟過關條（魂條）分開
@@ -595,8 +625,9 @@ function finish() {
   state = 'result'; $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden');
   G.passed = gaugeValue() >= PASS;
   if (G.passed) [0,4,7,12].forEach((n, i) => tone(523 * Math.pow(2, n/12), 523 * Math.pow(2, n/12), .35, .18, 'triangle', i * .12));
-  renderResult(); show('resultScreen'); $('resultScreen').scrollTop = 0;
-  try { window.HGPlays && HGPlays.end({ score: G.score, secs: Math.round(G.end) }); } catch (e) {}
+  G.lb = null; renderResult(); show('resultScreen'); $('resultScreen').scrollTop = 0;
+  submitScore(G);
+  try { window.HGPlays && HGPlays.end({ score: G.score, secs: Math.round(G.end), name: nick }); } catch (e) {}
 }
 function renderResult() {
   const k = G.passed ? 'clear' : 'notClear';
@@ -607,13 +638,87 @@ function renderResult() {
   $('letterTable').innerHTML = '<tr><th>' + both('letter') + '</th>' + G.letters.map(c => '<th style="font-size:18px;color:#ffd34d">' + disp(c) + '</th>').join('') + '</tr>' +
     '<tr><th>' + both('rate') + '</th>' + G.letters.map(c => { const p = G.per[c]; return '<td data-c="' + c + '">' + (p.all ? Math.round(p.hit / p.all * 100) + '%' : '–') + '</td>'; }).join('') + '</tr>';
   $('shareBtn').classList.toggle('hidden', G.score <= 0);
-  $('shareMsg').textContent = '';
+  $('shareMsg').textContent = ''; lbMsg();
 }
 async function share() {
   const idx = Settings.lang === 'es' ? 2 : Settings.lang === 'en' ? 3 : Settings.script === 'simp' ? 1 : 0;
   const text = fill(T.shareText[idx], { s: G.score, lv: levelLabel(G.level) });
   const r = await HGShare.send({ title: '咚咚拼音 · ¡Pum Pum Pinyin!', text, url: GAME_URL });
   $('shareMsg').textContent = r === 'copied' ? both('copied') : r === 'failed' ? both('copyFail') : '';
+}
+
+/* ───── 排行榜（memorma-24dab：pumpum_boards/{難度}/entries/{匿名 uid}，三個難度各一榜、不分歌；每台裝置每榜只留最好的一筆） ───── */
+const FB = { apiKey: 'AIzaSyC_YSDn2OH6_GKKwCq0d8QFNl3fYXzTC60', authDomain: 'memorma-24dab.firebaseapp.com', projectId: 'memorma-24dab', appId: '1:806709458465:web:f0d12acb2f911f2f165560' };
+const CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
+let fbP = null, lbTab = 'normal', lbFrom = 'startScreen', lbReq = 0;
+function fbReady() {
+  if (!fbP) fbP = (async () => {
+    const A = await import(CDN + 'firebase-app.js'), Au = await import(CDN + 'firebase-auth.js'), F = await import(CDN + 'firebase-firestore.js');
+    const app = A.initializeApp(FB, 'pumpum'), auth = Au.getAuth(app);
+    if (auth.authStateReady) await auth.authStateReady();
+    if (!auth.currentUser) await Au.signInAnonymously(auth);
+    return { F, db: F.getFirestore(app), uid: auth.currentUser.uid };
+  })().catch(e => { fbP = null; throw e; });
+  return fbP;
+}
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms || 10000))]);
+function lbMsg() {
+  const s = G && G.lb;
+  $('lbMsg').textContent = !s ? '' : s.k === 'lbKept' ? fill(both('lbKept'), { s: s.best.toLocaleString('en-US') }) : both(s.k);
+}
+let saving = Promise.resolve();
+function submitScore(game) {
+  if (game.score <= 0) return;
+  const row = { name: nick, score: game.score, level: game.level, song: game.song.id }, diff = game.diff;
+  const set = v => { game.lb = v; if (G === game && state === 'result') lbMsg(); };
+  set({ k: 'lbSaving' });
+  saving = within((async () => {
+    const L = await fbReady(), ref = L.F.doc(L.db, 'pumpum_boards', diff, 'entries', L.uid);
+    const old = await L.F.getDoc(ref);
+    if (old.exists() && old.data().score >= row.score) return { k: 'lbKept', best: old.data().score };
+    await L.F.setDoc(ref, Object.assign({ updatedAt: L.F.serverTimestamp() }, row));
+    return { k: 'lbSaved' };
+  })()).then(set, () => set({ k: 'lbNoSave' }));
+}
+function openBoard(from) {
+  lbFrom = from; lbTab = G && from === 'resultScreen' ? G.diff : prefs.diff;
+  show('lbScreen'); $('lbScreen').scrollTop = 0; renderBoard();
+}
+async function renderBoard() {
+  const my = ++lbReq, box = $('lbList');
+  opts2();
+  const note = k => { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'note'; d.textContent = both(k); box.appendChild(d); };
+  note('lbLoading');
+  try {
+    await saving;
+    const { rows, uid } = await within((async () => {
+      const L = await fbReady(), q = L.F.query(L.F.collection(L.db, 'pumpum_boards', lbTab, 'entries'), L.F.orderBy('score', 'desc'), L.F.limit(10));
+      const snap = await L.F.getDocs(q);
+      return { rows: snap.docs.map(d => Object.assign({ id: d.id }, d.data())), uid: L.uid };
+    })());
+    if (my !== lbReq) return;
+    if (!rows.length) { note('lbEmpty'); return; }
+    const t = document.createElement('table');
+    rows.forEach((r, i) => {
+      const tr = t.insertRow(); if (r.id === uid) tr.className = 'me';
+      const set = LEVELS.find(l => l.id === r.level);
+      [i + 1, r.name, set ? levelLabel(set.id) : zhOf('custom'), Number(r.score).toLocaleString('en-US')].forEach((v, k) => { const td = tr.insertCell(); td.textContent = v; if (k === 1) td.className = 'nm'; });
+    });
+    box.innerHTML = ''; box.appendChild(t);
+  } catch (e) { if (my === lbReq) note('lbFail'); }
+}
+function opts2() {   // 排行榜的三個難度分頁
+  const box = $('lbTabs'); box.innerHTML = '';
+  Object.keys(DIFFS).forEach(d => {
+    const b = document.createElement('button'); b.className = 'opt'; b.dataset.v = d; b.innerHTML = both(d, '<br>');
+    b.setAttribute('aria-pressed', d === lbTab ? 'true' : 'false');
+    b.addEventListener('click', () => { lbTab = d; renderBoard(); });
+    box.appendChild(b);
+  });
+}
+function nickUi() {
+  $('nick').placeholder = both('nickPh'); $('nick').setAttribute('aria-label', both('nickPh'));
+  $('nickHint').textContent = nick ? '' : both('nickNeed');
 }
 
 /* ───── 選單 ───── */
@@ -670,21 +775,22 @@ function renderMenu() {
   document.querySelectorAll('[data-t]').forEach(el => {
     const k = el.dataset.t;
     if (k === 'title') el.textContent = zhOf(k);
-    else if (k === 'subtitle') el.innerHTML = (other('title') ? other('title') + '<br>' : '') + both(k, '<br>');
+    else if (el.tagName === 'H1' && k === 'board') { el.textContent = zhOf(k); if (other(k)) { const sm = document.createElement('small'); sm.textContent = other(k); el.appendChild(sm); } }
+    else if (k === 'subtitle') el.textContent = other('title');
     else if (k === 'clearTag') el.textContent = both(k, ' ');
-    else if (k === 'how') el.innerHTML = (prefs.sym === 'zy' ? both(k, '<br>').replace(/拼音/g, '注音') : both(k, '<br>')) + (levelReady() ? '<br>⌨ ' + keyHint(lvOf(prefs.level)) : '');
+    else if (k === 'how') el.textContent = levelReady() ? '⌨ ' + keyHint(lvOf(prefs.level)) : '';
     else el.textContent = both(k);
   });
   const cust = '<b>' + zhOf('custom') + '</b>' + (Settings.lang === 'zh' ? '' : other('custom'));
   opts('levelOpts', LEVELS.map(l => [l.id, '<b>' + levelLabel(l.id) + '</b>']).concat([['custom', cust]]), prefs.level,
        v => { prefs.level = v; savePrefs(); buildDrums(lvOf(v).letters); hud(); });
   renderPicker();
-  $('startBtn').disabled = starting || !levelReady();
+  $('startBtn').disabled = starting || !levelReady() || !nick;
+  nickUi();
   opts('diffOpts', Object.keys(DIFFS).map(s => [s, both(s, '<br>')]), prefs.diff, v => { prefs.diff = v; savePrefs(); });
   const keepSl = $('songOpts').scrollLeft;
   opts('songOpts', SONGS.map((sg, i) => [i, '<b>' + sg.name[Settings.script === 'simp' ? 1 : 0] + '</b>' + (Settings.lang === 'zh' ? '' : sg.name[Settings.lang === 'en' ? 3 : 2]) + '']), prefs.song, v => { prefs.song = v; savePrefs(); });
   songScroll(keepSl);
-  opts('voiceOpts', [[true, both('on')], [false, both('off')]], prefs.voice, v => { prefs.voice = v; savePrefs(); });
   opts('symOpts', [['py','拼音　b p j zh…'], ['zy','注音　ㄅ ㄆ ㄐ ㄓ…']], prefs.sym,
        v => { prefs.sym = v; savePrefs(); document.querySelectorAll('.drum').forEach(b => { b.firstChild.textContent = disp(b.dataset.c); b.setAttribute('aria-label', disp(b.dataset.c)); }); hud(); if (G && state === 'result') renderResult(); });
   preloadSong();
@@ -830,8 +936,17 @@ $('resumeBtn').addEventListener('click', resume);
 $('pauseMenuBtn').addEventListener('click', toMenu);
 $('menuBtn').addEventListener('click', () => { toMenu(); renderMenu(); });
 $('shareBtn').addEventListener('click', share);
+$('lbBtn').addEventListener('click', () => openBoard('startScreen'));
+$('resBoardBtn').addEventListener('click', () => openBoard('resultScreen'));
+$('lbBack').addEventListener('click', () => { lbReq++; show(lbFrom); });
+$('nick').value = nick;
+$('nick').addEventListener('input', () => {
+  nick = cleanName($('nick').value); try { localStorage.setItem(NAME_KEY, nick); } catch (e) {}
+  $('startBtn').disabled = starting || !levelReady() || !nick; nickUi();
+});
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('nick').blur(); });
 window.addEventListener('keydown', e => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'INPUT') return;
   if (e.key === 'Escape') { state === 'play' ? pause() : resume(); return; }
   if (prefs.sym === 'zy') { const z = ZY_KEY[e.code]; if (z) { e.preventDefault(); press(z); } return; }   // 注音版：按注音鍵盤的位置（看實體按鍵，輸入法開著也行）
   let c = String(e.key).toLowerCase();                       // 注音／拼音輸入法開著時 key 不是字母，改看實體按鍵

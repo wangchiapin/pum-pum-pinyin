@@ -1,7 +1,9 @@
 # 共用小工具：開頁面、擋外部網路、假 Firebase、假語音（記下唸了什麼）
 import os, json
 from playwright.sync_api import sync_playwright
-HTML = 'file://' + os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'index.html'))
+INDEX = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'index.html'))
+# 用假網址餵本機的 index.html：直接開 file:// 時，重新整理偶爾會讀到舊的儲存資料（測試時好時壞）
+HTML = 'https://pp.test/index.html'
 SETTINGS_KEY = 'hanziGames.settings'
 APP = "export function initializeApp(c,n){return {c,n}}"
 FS = '''
@@ -16,7 +18,7 @@ export async function setDoc(r,d){ op('set',r.path,d); DB[r.path]=JSON.parse(JSO
 export async function addDoc(c,d){op('add',c.path,d);return {id:'P'+(window.__ops.length)}}
 export async function updateDoc(r,d){op('update',r.path,d)}
 export const getDoc=async(r)=>({exists:()=>r.path in DB,data:()=>DB[r.path]});
-export const getDocs=async(q)=>{const c=q[0].path;const rows=Object.keys(DB).filter(k=>k.startsWith(c+'/')).map(k=>DB[k]).sort((a,b)=>b.score-a.score);const n=q[2]||999;const l=rows.slice(0,n);return {docs:l.map(d=>({data:()=>d})),size:l.length,forEach(){}}};
+export const getDocs=async(q)=>{const c=q[0].path;const rows=Object.keys(DB).filter(k=>k.startsWith(c+'/')).map(k=>DB[k]).sort((a,b)=>b.score-a.score);const n=q[2]||999;const l=rows.slice(0,n);return {docs:l.map(d=>({id:Object.keys(DB).find(k=>DB[k]===d).split('/').pop(),data:()=>d})),size:l.length,forEach(){}}};
 export const query=(...a)=>a,where=()=>0,orderBy=()=>0,limit=(n)=>n,onSnapshot=()=>()=>{},deleteDoc=async(r)=>{op("delete",r.path);delete DB[r.path]},increment=()=>0,runTransaction=async()=>{},writeBatch=()=>({}),Timestamp={now:()=>({}),fromDate:()=>({}),fromMillis:(m)=>({ms:m})},arrayUnion=()=>0,startAfter=()=>0,getCountFromServer=async()=>({data:()=>({count:0})}),documentId=()=>'id',enableIndexedDbPersistence=async()=>{};
 '''
 AUTH = """const a={currentUser:null,authStateReady:async()=>{}};
@@ -35,7 +37,7 @@ FAKE_SPEECH = """(() => {
 
 def route(r):
     u = r.request.url
-    if u.startswith('file:'): return r.continue_()
+    if u.startswith(HTML): return r.fulfill(path=INDEX, content_type='text/html; charset=utf-8')
     if 'gstatic.com/firebasejs' in u:
         if 'compat' in u: return r.fulfill(status=200, content_type='application/javascript', body='')
         body = APP if 'firebase-app' in u else FS if 'firestore' in u else AUTH if 'auth' in u else ''
@@ -48,10 +50,12 @@ class Runner:
         print(('  ok  ' if cond else '  FAIL'), msg)
         if not cond: self.fails += 1
 
-def open_page(p, query='', settings=None, width=390, height=800, wait=1200, extra_init=None):
+def open_page(p, query='', settings=None, width=390, height=800, wait=1200, extra_init=None, name='測試員'):
     b = p.chromium.launch(args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width': width, 'height': height})
     ctx.add_init_script(FAKE_SPEECH)
+    # 暱稱只在第一次開頁時塞（用 window.name 記）：重新整理時太早碰 localStorage，file:// 會偶爾讀到舊資料
+    if name: ctx.add_init_script("if(location.protocol!=='about:'&&window.name!=='pp-seeded'){try{localStorage.setItem('pumpum.name',%s);window.name='pp-seeded'}catch(e){}}" % json.dumps(name))
     if settings is not None:
         ctx.add_init_script("try{localStorage.setItem(%s,%s)}catch(e){}" % (json.dumps(SETTINGS_KEY), json.dumps(json.dumps(settings))))
     if extra_init: ctx.add_init_script(extra_init)
@@ -59,7 +63,7 @@ def open_page(p, query='', settings=None, width=390, height=800, wait=1200, extr
     click = pg.click
     def click_wait(sel, *a, **kw):   # 剛開網頁的第一局要等聲音啟動才開局：按開始後等到真的開始
         click(sel, *a, **kw)
-        if sel == '#startBtn': pg.wait_for_function("__pp.state==='play'", timeout=15000)
+        if sel in ('#startBtn', '#againBtn', '#restartBtn'): pg.wait_for_function("__pp.state==='play'", timeout=15000)
     pg.click = click_wait
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)[:150]))
