@@ -170,6 +170,7 @@ const SONGS = [
 ];
 const songOf = (d, i) => SONGS[i] || SONGS[0];   // 6 首歌每個難度都能選，難度只決定音符多寡與速度
 const LENGTH = 60, PERFECT = .08, GOOD = .17, PASS = .7;
+const SYNC_TOL = .04, WARMUP = .3;   // 音樂和畫面差超過 0.04 秒就校正；聲音啟動 0.3 秒後才開局
 const GAME_URL = 'https://wangchiapin.github.io/pum-pum-pinyin/?ref=share';
 const PREF = 'pumpum.prefs';
 
@@ -280,29 +281,33 @@ function loadSong(id) {
   });
 }
 const realSong = song => SONG_BEATS[song.id] && songBuf[song.id] ? SONG_BEATS[song.id] : null;
-const leadCache = {};
-function leadEnd(id) {            // 每首歌「最後一段還聽得到聲音」的結束時間（結尾通常是漸弱到靜音，不能用最後 3 秒）
-  if (leadCache[id] != null) return leadCache[id];
-  const b = songBuf[id], d = b.getChannelData(0), st = Math.floor(b.sampleRate * .05); let e = b.duration;
-  for (let i = Math.floor(d.length / st) - 1; i >= 0; i--) { let q = 0; for (let k = i * st; k < (i + 1) * st; k += 4) q += d[k] * d[k]; if (Math.sqrt(q / (st / 4)) > .03) { e = (i + 1) * st / b.sampleRate; break; } }
-  return leadCache[id] = e;
-}
-function playLead(t) {            // 倒數：放一小段又小聲又悶的歌（最後一段有聲音的 3 秒），在歌正式開始前收掉，歌本身的時間完全不動
-  const buf = songBuf[G.song.id], songAt = -t - outLatency(), dur = Math.min(3, songAt - .12); if (dur < .4) return;
-  const e = leadEnd(G.song.id), s0 = Math.max(0, e - dur), at = ac.currentTime + Math.max(0, songAt - .1 - dur);
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; f.type = 'lowpass'; f.frequency.value = 650;
-  g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.11, at + Math.min(.35, dur * .3)); g.gain.setValueAtTime(.11, at + Math.max(.4, dur - .5)); g.gain.exponentialRampToValueAtTime(.0001, at + dur);
-  s.connect(f); f.connect(g); g.connect(ac.destination); s.start(at, s0, dur); music.push(s);
-}
 function playSongFrom(t) {          // t＝遊戲時間（負的＝還在倒數）。音樂提早 outLatency 送出，聽到的拍子才跟畫面對齊
   if (!ac || !G || !G.real) return;
-  try { if (t < -.5 && !(SONG_BEATS[G.song.id] && SONG_BEATS[G.song.id].noLead)) playLead(t); } catch (e) {}   // 自己有過場的歌（noLead）不放倒數悶音樂
+  G.sync = null;
   try {
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = songBuf[G.song.id]; g.gain.value = .35; s.connect(g); g.connect(ac.destination);
     let off = t + outLatency(), when = 0; if (off < 0) { when = -off; off = 0; }
     if (off >= s.buffer.duration) return;
-    s.start(ac.currentTime + when, off); music.push(s);
+    const a = ac.currentTime;
+    s.start(a + when, off); music.push(s);
+    G.sync = { p: clock(), a, fix: 0, last: a, moved: clock() };   // 記下開播當下兩個時鐘的位置，之後用來對時
   } catch (e) {}
+}
+/* 音樂用聲音時鐘、畫面用電腦時鐘：聲音晚啟動或中途卡住時，把遊戲時間拉回來跟著音樂 */
+function syncToAudio() {
+  const s = G && G.sync; if (!s || !ac) return;
+  if (ac.state !== 'running') { try { const r = ac.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  const c = clock(), a = ac.currentTime;
+  if (a !== s.last) { s.last = a; s.moved = c; }
+  else if (c - s.moved > 3) { G.sync = null; return; }       // 聲音整個停掉超過 3 秒：不要讓遊戲永遠卡住
+  const err = (c - s.p) - (a - s.a) - s.fix;                  // 正的＝音樂落後畫面
+  if (Math.abs(err) > SYNC_TOL) { G.t0 += err; s.fix += err; }
+}
+/* 等聲音真的開始走了才開局：剛開網頁時聲音裝置可能還沒啟動，延遲數字也還讀不到。最多等 1.5 秒 */
+function whenAudioReady(go) {
+  if (!ac || (ac.state === 'running' && ac.currentTime >= WARMUP)) return go();
+  const limit = clock() + 1.5;
+  (function wait() { if ((ac.state === 'running' && ac.currentTime >= WARMUP) || clock() > limit) return go(); setTimeout(wait, 20); })();
 }
 const stopMusic = () => { music.forEach(n => { try { n.stop(); } catch (e) {} }); music = []; };
 const drumSound = red => { if (red) { tone(170, 60, .22, .7, 'sine'); noise(.05, .2, 400); } else { tone(520, 300, .1, .35, 'triangle'); noise(.07, .35, 2500); } };
@@ -481,13 +486,15 @@ let starting = false;
 function start() {
   if (starting) return;
   audio(); stopMusic();
-  const song = songOf(prefs.diff, prefs.song);
+  const song = songOf(prefs.diff, prefs.song), btn = $('startBtn'), old = btn.textContent;
+  const go = () => whenAudioReady(() => { starting = false; btn.disabled = false; btn.textContent = old; begin(); });
+  starting = true; btn.disabled = true;
   if (SONG_BEATS[song.id] && !songBuf[song.id]) {       // 真的歌還沒載好：等一下（最多 12 秒，載不到就用備用曲子）
-    starting = true; const btn = $('startBtn'), old = btn.textContent; btn.disabled = true; btn.textContent = '…';
-    loadSong(song.id).catch(() => {}).then(() => { starting = false; btn.disabled = false; btn.textContent = old; begin(); });
+    btn.textContent = '…';
+    loadSong(song.id).catch(() => {}).then(go);
     return;
   }
-  begin();
+  go();
 }
 function begin() {
   audio(); stopMusic();
@@ -499,7 +506,7 @@ function begin() {
         end: real ? real.dur : notes[notes.length - 1].t + 1.2, t0: clock() + 3.2, pausedAt: 0,
         score: 0, missRun: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0, points: 0, flash: null, fx: [], arm: [-9, -9], beast,
         per: Object.fromEntries(letters.map(c => [c, { hit: 0, all: 0 }])) };
-  state = 'play'; show(null); buildDrums(letters); playSongFrom(-3.2);
+  state = 'play'; show(null); buildDrums(letters); playSongFrom(now());
   $('pauseBtn').classList.remove('hidden');
   hud();
   try { window.HGPlays && HGPlays.start(level.id + '_' + prefs.diff + (prefs.song + 1)); } catch (e) {}
@@ -542,6 +549,7 @@ function press(c) {
 /* 聲音從程式送出到真的聽到有延遲（手機、藍牙耳機尤其明顯）：瀏覽器告訴得到的話，音樂提早送，讓聽到的拍子和畫面對齊 */
 function outLatency() { try { return ac ? Math.min(.35, Math.max(0, (ac.outputLatency || 0) + (ac.baseLatency || 0))) : 0; } catch (e) { return 0; } }
 function update() {
+  syncToAudio();
   const t = now(), lat = outLatency();
   const c = $('count');
   c.classList.toggle('hidden', !(state === 'play' && t < -.0001)); songBar();
@@ -802,7 +810,7 @@ async function renderSong(diff, idx, beats) {   // 測試／試聽用：不真�
   try { for (let i = 0; i < beats; i++) playBeat(i, i * beat, beat, song, diff); const r = await oc.startRendering(); return Array.from(r.getChannelData(0)); }
   finally { ac = saveAc; noiseBuf = saveNoise; music = saveMusic; }
 }
-window.__pp = { leadEnd, songBuf, loadSong, SONG_BEATS, renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
+window.__pp = { get ac() { return ac; }, songBuf, loadSong, SONG_BEATS, renderSong, say, voiceOut, voiceReady: () => Object.keys(voiceBuf).sort().join(''), get G() { return G; }, get state() { return state; }, get beast() { return beast; }, BEASTS, IMG, frameSide, now, press, prefs, buildChart, DIFFS, SONGS, songOf };   // 測試用
 })();
 </script>
 <script>

@@ -56,6 +56,11 @@ def open_page(p, query='', settings=None, width=390, height=800, wait=1200, extr
         ctx.add_init_script("try{localStorage.setItem(%s,%s)}catch(e){}" % (json.dumps(SETTINGS_KEY), json.dumps(json.dumps(settings))))
     if extra_init: ctx.add_init_script(extra_init)
     pg = ctx.new_page()
+    click = pg.click
+    def click_wait(sel, *a, **kw):   # 剛開網頁的第一局要等聲音啟動才開局：按開始後等到真的開始
+        click(sel, *a, **kw)
+        if sel == '#startBtn': pg.wait_for_function("__pp.state==='play'", timeout=15000)
+    pg.click = click_wait
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)[:150]))
     ctx.route('**/*', route)
