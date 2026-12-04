@@ -148,9 +148,9 @@ const RED = ['b','d','g','j','z','c','s','x'];   // 紅鼓：不送氣／不捲�
 const ZY = { b:'ㄅ', p:'ㄆ', d:'ㄉ', t:'ㄊ', g:'ㄍ', k:'ㄎ', j:'ㄐ', q:'ㄑ', x:'ㄒ', zh:'ㄓ', ch:'ㄔ', sh:'ㄕ', z:'ㄗ', c:'ㄘ', s:'ㄙ' };
 const ZY_KEY = { Digit1:'b', KeyQ:'p', Digit2:'d', KeyW:'t', KeyE:'g', KeyD:'k', KeyR:'j', KeyF:'q', KeyV:'x', Digit5:'zh', KeyT:'ch', KeyG:'sh', KeyY:'z', KeyH:'c', KeyN:'s' };
 const disp = c => prefs.sym === 'zy' ? ZY[c] : c;
-/* 關卡＝只練「外國學生容易搞混的相似音」。letters 的第一個是紅鼓，第二個是藍鼓（s/sh/x 有三面）。 */
+/* 關卡＝只練「外國學生容易搞混的相似音」。letters 的第一個是紅鼓，第二個是藍鼓。 */
 const LEVELS = [{id:'bp', letters:['b','p']}, {id:'dt', letters:['d','t']}, {id:'gk', letters:['g','k']}, {id:'jq', letters:['j','q']},
-  {id:'zzh', letters:['z','zh']}, {id:'cch', letters:['c','ch']}, {id:'sshx', letters:['s','sh','x']}];
+  {id:'zzh', letters:['z','zh']}, {id:'cch', letters:['c','ch']}, {id:'sshx', letters:['s','sh']}];
 // 電腦拼音版：zh ch sh 都按 h（h 鍵 ＝ 這一關的 zh／ch／sh）；其他音按自己的字母
 const PY_H = { zzh:'zh', cch:'ch', sshx:'sh' };
 /* 難度：音符跑多快、有沒有半拍。每個難度 3 首歌，全部是原創（程式合成），每首的樂器、鼓點、音階、旋律都不一樣，名字也對得上曲風。
