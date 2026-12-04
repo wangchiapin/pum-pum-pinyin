@@ -456,4 +456,19 @@ with sync_playwright() as p:
         apart = all(a['x']+a['width']<=c['x']+1 or c['x']+c['width']<=a['x']+1 or a['y']+a['height']<=c['y']+1 or c['y']+c['height']<=a['y']+1 for i,a in enumerate(boxes) for c in boxes[i+1:])
         check(len(boxes)==2 and inside and apart, f'{w}x{h} 兩面鼓都在畫面內、不重疊 {round(boxes[0]["width"])}px')
         pg.screenshot(path=f'/tmp/v_{w}x{h}.png'); b.close()
+    print('== 成績頁：按鈕同寬、電腦版放大')
+    for w,h,z in ((320,568,1),(390,750,1),(844,390,1),(1280,720,1),(900,764,1),(900,765,1.22),(1494,785,1.22),(1366,768,1.22),(1440,899,1.22),(1500,900,1.45),(1920,960,1.45),(2560,1300,1.45),(768,1000,1)):
+        b, pg, errs = fresh(p, width=w, height=h, wait=400)
+        pg.click('#startBtn'); pg.evaluate("(()=>{const n=__pp.G.notes[0];__pp.G.t0=performance.now()/1000-n.t;__pp.press(n.c)})()"); skip(pg)
+        pg.wait_for_function("__pp.state==='result'"); pg.wait_for_timeout(500)
+        bx = [pg.locator('#'+i).bounding_box() for i in ('againBtn','resBoardBtn','shareBtn','menuBtn')]
+        ws = [round(x['width']) for x in bx]
+        check(max(ws)-min(ws)<=1 and abs(ws[0]-min(320*z, w-32))<=2, f'{w}x{h} 四顆按鈕同寬 {ws}（放大 {z}）')
+        one = pg.evaluate("[...document.querySelectorAll('#resultScreen button')].map(e=>e.scrollWidth<=e.clientWidth+1)")
+        check(all(one), f'{w}x{h} 按鈕文字沒有超出')
+        sc = pg.evaluate("(()=>{const s=document.getElementById('resultScreen');return [s.scrollHeight,s.clientHeight,s.scrollWidth,s.clientWidth]})()")
+        check(sc[2]<=sc[3]+1, f'{w}x{h} 沒有左右捲動 {sc}')
+        if w>=900 and h>=720: check(sc[0]<=sc[1]+1, f'{w}x{h} 電腦版不用上下捲動 {sc}')
+        pg.locator('#menuBtn').scroll_into_view_if_needed(); pg.click('#menuBtn'); check(pg.evaluate("__pp.state")=='menu' and not errs, f'{w}x{h} 按得到主選單 {errs}')
+        pg.screenshot(path=f'/tmp/r_{w}x{h}.png'); b.close()
 print('失敗', R.fails); sys.exit(1 if R.fails else 0)

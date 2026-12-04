@@ -94,6 +94,10 @@ th{color:#cfccf2;font-weight:400;font-size:12px}
 #resTitle small{display:block;font-size:17px;letter-spacing:0}
 #resScore{font-size:42px;font-weight:800;line-height:1.1}
 #shareMsg{min-height:1.2em}
+/* 成績頁：四顆按鈕同寬；電腦版整頁按螢幕高度放大 */
+#resultScreen .main,#resultScreen .ghost{width:320px;max-width:100%;min-width:0;padding-left:8px;padding-right:8px}
+@media (min-width:900px) and (min-height:765px){#resultScreen>*{zoom:1.22}}
+@media (min-width:900px) and (min-height:900px){#resultScreen>*{zoom:1.45}}
 @media (max-height:720px){.screen{gap:5px;justify-content:safe flex-start}h1{font-size:27px}.sub{font-size:14px}.opt{padding:4px;font-size:13px}.opt b{font-size:16px}.main{padding:9px 20px;font-size:17px}.ghost{padding:6px 20px}#resScore{font-size:32px}td,th{padding:1px 12px}}
 </style>
 </head>
